@@ -1,5 +1,7 @@
 // WebGL 2 for QuickJS on a desktop GL core context. The game's own renderer and shaders run on this unchanged.
 #include "host.hpp"
+#include "ui.h"
+#include <stdio.h>
 #define GL_GLEXT_PROTOTYPES 1
 #include <GL/glcorearb.h>
 #include <vector>
@@ -217,3 +219,28 @@ void glInstall(JSContext*c,JSValue global){
  glEnable(GL_PROGRAM_POINT_SIZE);glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);glEnable(GL_FRAMEBUFFER_SRGB);
 }
 GLuint glScreen(int*w,int*h){if(w)*w=screenW;if(h)*h=screenH;return screenFbo;}
+// The picture for the television: the game's canvas with the page over it. The renderer keeps track of the GL state, so this puts everything back.
+static GLuint pageTex,pageProg,pageVao;static int pageW,pageH;
+static void pageUpload(const uint8_t*p,uint32_t w,uint32_t h){
+ GLint was,a,r,sr,sp,pbo;glGetIntegerv(GL_TEXTURE_BINDING_2D,&was);glGetIntegerv(GL_UNPACK_ALIGNMENT,&a);glGetIntegerv(GL_UNPACK_ROW_LENGTH,&r);glGetIntegerv(GL_UNPACK_SKIP_ROWS,&sr);glGetIntegerv(GL_UNPACK_SKIP_PIXELS,&sp);glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&pbo);
+ glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);glPixelStorei(GL_UNPACK_ALIGNMENT,4);glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
+ if((int)w!=pageW||(int)h!=pageH){glDeleteTextures(1,&pageTex);glGenTextures(1,&pageTex);glBindTexture(GL_TEXTURE_2D,pageTex);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);pageW=w;pageH=h;}
+ glBindTexture(GL_TEXTURE_2D,pageTex);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,p);
+ glBindTexture(GL_TEXTURE_2D,was);glPixelStorei(GL_UNPACK_ALIGNMENT,a);glPixelStorei(GL_UNPACK_ROW_LENGTH,r);glPixelStorei(GL_UNPACK_SKIP_ROWS,sr);glPixelStorei(GL_UNPACK_SKIP_PIXELS,sp);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pbo);
+}
+void glPresent(unsigned target,int w,int h){
+ page_take(pageUpload);
+ if(!pageProg){
+  auto sh=[](GLenum t,const char*s){auto q=glCreateShader(t);glShaderSource(q,1,&s,0);glCompileShader(q);GLint ok;glGetShaderiv(q,GL_COMPILE_STATUS,&ok);if(!ok){char b[500];glGetShaderInfoLog(q,500,0,b);puts(b);}return q;};
+  pageProg=glCreateProgram();glAttachShader(pageProg,sh(GL_VERTEX_SHADER,"#version 410 core\nout vec2 v;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;v=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0,1);}"));
+  glAttachShader(pageProg,sh(GL_FRAGMENT_SHADER,"#version 410 core\nin vec2 v;out vec4 o;uniform sampler2D t;void main(){o=texture(t,v);}"));glLinkProgram(pageProg);glGenVertexArrays(1,&pageVao);}
+ GLint prog,vao,unit,tex,rd,dr,vp[4],sam,bs[6];GLboolean mask[4];
+ static const GLenum caps[]={GL_BLEND,GL_DEPTH_TEST,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST,GL_FRAMEBUFFER_SRGB,GL_RASTERIZER_DISCARD,GL_POLYGON_OFFSET_FILL,GL_SAMPLE_ALPHA_TO_COVERAGE};bool was[9];
+ glGetIntegerv(GL_CURRENT_PROGRAM,&prog);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ACTIVE_TEXTURE,&unit);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&rd);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&dr);glGetIntegerv(GL_VIEWPORT,vp);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
+ static const GLenum bn[]={GL_BLEND_SRC_RGB,GL_BLEND_DST_RGB,GL_BLEND_SRC_ALPHA,GL_BLEND_DST_ALPHA,GL_BLEND_EQUATION_RGB,GL_BLEND_EQUATION_ALPHA};for(int k=0;k<6;k++)glGetIntegerv(bn[k],bs+k);
+ glActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);glGetIntegerv(GL_SAMPLER_BINDING,&sam);for(int k=0;k<9;k++)was[k]=glIsEnabled(caps[k]),glDisable(caps[k]);
+ glColorMask(1,1,1,1);glBindFramebuffer(GL_READ_FRAMEBUFFER,screenFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);glBlitFramebuffer(0,0,screenW,screenH,0,0,w,h,GL_COLOR_BUFFER_BIT,screenW==w&&screenH==h?GL_NEAREST:GL_LINEAR);
+ if(pageTex){glViewport(0,0,w,h);glUseProgram(pageProg);glBindVertexArray(pageVao);glBindTexture(GL_TEXTURE_2D,pageTex);glBindSampler(0,0);glEnable(GL_BLEND);glBlendEquation(GL_FUNC_ADD);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawArrays(GL_TRIANGLES,0,3);}
+ for(int k=0;k<9;k++)was[k]?glEnable(caps[k]):glDisable(caps[k]);
+ glBlendEquationSeparate(bs[4],bs[5]);glBlendFuncSeparate(bs[0],bs[1],bs[2],bs[3]);glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sam);glActiveTexture(unit);glUseProgram(prog);glBindVertexArray(vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dr);glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
+}

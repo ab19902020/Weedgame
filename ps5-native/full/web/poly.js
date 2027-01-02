@@ -17,6 +17,7 @@ G.clearInterval=G.clearTimeout=n=>tasks.delete(n)
 G.tickTimers=()=>{const now=clock();for(const [id,t] of [...tasks])if(t.time<=now&&tasks.has(id)){if(t.repeat)t.time=now+t.repeat;else tasks.delete(id);t.fn()}}
 const urls=new Map()
 URL.createObjectURL=b=>{const url='blob:rtc'+ ++seq;urls.set(url,b);return url}
+G.blobData=u=>{const b=urls.get(u);return b?'data:'+(b.type||'image/png')+';base64,'+fromByteArray(b.bytes):u}
 URL.revokeObjectURL=k=>urls.delete(k)
 G.Blob=class{
  constructor(parts=[],opts={}){this.type=opts.type||'';const arrays=parts.map(v=>typeof v==='string'?new TextEncoder().encode(v):v instanceof Blob?v.bytes:ArrayBuffer.isView(v)?new Uint8Array(v.buffer,v.byteOffset,v.byteLength):new Uint8Array(v));this.size=arrays.reduce((n,a)=>n+a.length,0);if(arrays.length===1&&arrays[0].buffer.byteLength===this.size)this.bytes=arrays[0];else{this.bytes=new Uint8Array(this.size);let at=0;for(const a of arrays){this.bytes.set(a,at);at+=a.length}}}
