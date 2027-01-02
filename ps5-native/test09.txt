@@ -1,0 +1,23 @@
+./assets/CREDITS.txt: OK
+./assets/LICENSE-Inter.txt: OK
+./assets/WEAPONS.txt: OK
+./assets/audio.bin: OK
+./assets/county.bin: OK
+./assets/detail.bin: OK
+./assets/font.bin: OK
+./assets/guns.bin: OK
+./assets/home.bin: OK
+./assets/infected.bin: OK
+./assets/media.bin: OK
+./assets/models.bin: OK
+./assets/rig.bin: OK
+./assets/roads.bin: OK
+./eboot.bin: OK
+./sce_module/libc.prx: OK
+./sce_sys/icon0.png: OK
+./sce_sys/param.json: OK
+Verified all 18 files in ready/Run-the-County-PS5-Preview-09.zip
+04966907ec5ababde315e366818ffe10ab9df8721f3d174736314b511cb36077  ready/Run-the-County-PS5-Preview-09.zip
+Readback passed
+Passed startup markers, error messages, wrong length, corruption and full read. All SHA-256 blocks match this download.
+Passed startup markers, error messages, wrong length, corruption and full read. All CRC checks passed. This checks for accidental damage only.

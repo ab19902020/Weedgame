@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Run the County • PS5 test</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1112;color:#f2f6ed;font:16px/1.5 system-ui;margin:auto;max-width:680px;padding:27px 16px 55px}
+header{display:flex;justify-content:space-between;align-items:center;color:#c3fe62;font-size:12px;font-weight:800;letter-spacing:1.5px}b{color:#f6fff1}
+h1{font-size:clamp(34px,7vw,48px);letter-spacing:-1.5px;line-height:1.08;margin:30px 0 14px}
+h2{font-size:21px;letter-spacing:-.5px;margin:0}section{background:#152022;border:1px solid #2d4040;border-radius:16px;padding:20px;margin:22px 0}
+p{margin:10px 0 16px;color:#bfd0cd}section span{color:#c3fe62;margin-right:10px;font-size:15px}label{display:block;background:#c3fe62;color:#102021;padding:13px 16px;border-radius:9px;text-align:center;font-weight:750;cursor:pointer;position:relative}
+input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}label:focus-within{outline:3px solid white}
+progress{width:100%;accent-color:#c3fe62;margin-top:16px;height:8px}output{display:block;white-space:pre-line;font-size:15px;overflow-wrap:anywhere;margin-top:12px}
+code{overflow-wrap:anywhere;font-size:14px;color:#a6dae4}small{font-size:13px;color:#acbfbe}summary{cursor:pointer;color:#c3fe62;font-weight:bold}.bad{color:#ffb58b}.ok{color:#c3fe62}
+</style>
+<header>RUN THE COUNTY <b>PS5 &nbsp;/&nbsp; 09</b></header>
+<h1>Check your test build</h1>
+<p>Everything stays on this device. This page checks the download and reads a startup log. Only the console can test the game itself.</p>
+<section>
+<h2><span>01</span>Check the ZIP</h2>
+<p>Use the rebuilt Preview 09 ZIP supplied with this checker. Older ZIPs can differ even if their game files match. Keep this page open while it reads the file.</p>
+<label>Choose game ZIP<input id="pick" type="file"></label>
+<progress value="0" max="100" id="bar"></progress><output id="result" aria-live="polite">Select the ZIP to begin.</output>
+</section>
+<section>
+<h2><span>02</span>Test the game folder</h2>
+<p>Extract the ZIP once. The folder <code>PPSA99195</code> should contain <code>eboot.bin</code>, <code>assets</code>, <code>sce_module</code> and <code>sce_sys</code> together.</p>
+<p>Back up saves first. In PS5Upload, check whether Upload &amp; Install recognises the folder as a game. Stop if it asks for a PKG or offers to overwrite an existing title. This archive contains no installer.</p>
+<details><summary>What to try after launch</summary><p>Start Free Roam with Cross. Walk and turn the camera. Press Up to open the phone, select a station with Cross, then close with Circle. Enter the nearby car with Triangle and check that the music continues. Test the touchpad map. Report the first action that failed and any error code.</p></details>
+</section>
+<section>
+<h2><span>03</span>Read a startup log</h2>
+<p>If a log was saved, copy the latest one from the game’s <code>/download0/rtc-wgpu09.log</code> path. The path is app-relative and may be unavailable. If there is no log, save a screenshot of the error instead.</p>
+<label>Choose log<input id="log" type="file"></label>
+<output id="report" aria-live="polite">No log selected.</output>
+</section>
+<small>PPSA99195 &nbsp; • &nbsp; 1.000.009 &nbsp; • &nbsp; Android dev-87 source</small>
+<script>
+const expected=__DATA__;
+const el=id=>document.getElementById(id);
+function show(id,message,kind=''){el(id).textContent=message;el(id).className=kind}
+const crcTable=Uint32Array.from({length:256},(_,v)=>{for(let j=0;j<8;j++)v=(v>>>1)^((v&1)?0xedb88320:0);return v});
+function crc(bytes){let a=-1;for(let i=0;i<bytes.length;i++)a=crcTable[(a^bytes[i])&255]^(a>>>8);return (a^-1)>>>0}
+let run=0;
+el('pick').onchange=async e=>{
+ const id=++run,f=e.target.files[0];if(!f)return;
+ el('bar').value=0;
+ if(f.size!==expected.size)return show('result','The size differs from this ZIP. Expected '+expected.size.toLocaleString()+' bytes. Check that the download finished and you selected the original ZIP.','bad');
+ try{
+ const strong=!!globalThis.crypto?.subtle;
+ for(let i=0;i<expected.blocks.length;i++){
+ const bytes=new Uint8Array(await f.slice(i*expected.step,(i+1)*expected.step).arrayBuffer());
+ const actual=strong?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join(''):crc(bytes);
+ if(id!==run)return;
+ if(actual!==expected.blocks[i][strong?0:1])return show('result','Mismatch in block '+(i+1)+'. Check for a different build, a repacked ZIP or a damaged download.','bad');
+ el('bar').value=100*(i+1)/expected.blocks.length;
+ if(i%8===0)show('result','Checking '+Math.round(el('bar').value)+'%');
+ }
+ show('result',strong?'All SHA-256 blocks match this download.':'All CRC checks passed. This checks for accidental damage only.','ok');
+ }catch{if(id===run)show('result','Unable to read the ZIP. Save it locally first.','bad')}
+};
+function analyse(raw){
+ const start=raw.lastIndexOf('native wgpu ready');
+ const lines=raw.slice(Math.max(0,start)).split(/\r?\n/);
+ const has=key=>lines.some(x=>x.includes(key));
+ const pad=lines.find(l=>l.includes('RTC first frame pad '));
+ const errors=lines.filter(l=>/RTC failed:|Audio unavailable|panicked at|fatal error/i.test(l)).slice(-3);
+ const notes=[];
+ if(start>=0)notes.push('Renderer ready.');
+ if(has('County loaded'))notes.push('World loaded.');
+ if(pad)notes.push('First frame reached.'+(/pad -\d+/.test(pad)?' No controller handle at that moment. Check input again after a few seconds.':' Check that the picture and controls work.'));
+ else if(has('County loaded'))notes.push('No first frame confirmation. Include a screenshot of the display.');
+ else if(start>=0)notes.push('No world load confirmation. Check the assets folder and the lines after renderer startup.');
+ if(errors.length)notes.push(...errors.map(l=>l.slice(0,220)));
+ if(!notes.length)notes.push('No recognised Preview 09 markers. Confirm the file and save the exact error shown on the console.');
+ return [notes.join('\n'),errors.length||!pad?'bad':'ok'];
+}
+el('log').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{show('report',...analyse(await f.slice(-1048576).text()))}catch{show('report','Unable to read this log.','bad')}
+};
+</script></html>
