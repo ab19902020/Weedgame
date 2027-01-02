@@ -100,7 +100,7 @@ function webgl(canvas){
   texImage3D(t,l,i,w,h,z,b,f,y,d,o){if(dom(d)){const p=pixels(d);return g._texImage3D(t,l,i,w,h,z,0,0x1908,0x1401,U8(p.data),true)}g._texImage3D(t,l,i,w,h,z,b,f,y,o?d.subarray(o):d??null)},
   texSubImage3D(t,l,x,y,q,w,h,z,f,k,d,o){if(dom(d)){const p=pixels(d);return g._texSubImage3D(t,l,x,y,q,w,h,z,0x1908,0x1401,U8(p.data),true)}g._texSubImage3D(t,l,x,y,q,w,h,z,f,k,o?d.subarray(o):d)}
  })
- const ext={EXT_color_buffer_float:{},EXT_color_buffer_half_float:{},OES_texture_float_linear:{},EXT_float_blend:{},
+ const ext={EXT_color_buffer_float:{},EXT_color_buffer_half_float:{},OES_texture_float_linear:{},EXT_float_blend:{},EXT_texture_compression_bptc:{COMPRESSED_RGBA_BPTC_UNORM_EXT:0x8E8C,COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT:0x8E8D},
   EXT_texture_filter_anisotropic:{TEXTURE_MAX_ANISOTROPY_EXT:0x84FE,MAX_TEXTURE_MAX_ANISOTROPY_EXT:0x84FF},
   WEBGL_multi_draw:{multiDrawElementsWEBGL:g.multiDrawElementsWEBGL,multiDrawArraysWEBGL:g.multiDrawArraysWEBGL},
   KHR_parallel_shader_compile:{COMPLETION_STATUS_KHR:0x91B1},WEBGL_debug_renderer_info:{UNMASKED_VENDOR_WEBGL:0x9245,UNMASKED_RENDERER_WEBGL:0x9246},

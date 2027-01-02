@@ -28,8 +28,10 @@ if(cache)for(const [from,to,body] of [['function UW(o14,t=0){','{return hotHash(
  let k=i+from.length,d=1;while(d){const ch=src[k++];if(ch==='{')d++;else if(ch==='}')d--}
  src=src.slice(0,i+from.length-1)+to+src.slice(k)
 }
-if(cache)src=require('./console.cjs')(require('./graphics.cjs')(src))
+if(cache)src=require('./console.cjs')(require('./surfaces.cjs')(require('./graphics.cjs')(src)))
 fs.writeFileSync('app.mjs',src)
+// The worker that builds the world, with more of the houses in it
+fs.writeFileSync('worker.mjs',require('./houses.cjs')(fs.readFileSync(process.argv[2]+'/worker.js','utf8')))
 
 // The physics module's code was compiled into the title, so its text is left out here
 const rap=fs.readFileSync(process.argv[2]+'/rapier.js','utf8'),small=rap.replace(/AGFzbQ[A-Za-z0-9+/=]{1000,}/,'AGFzbQAA')

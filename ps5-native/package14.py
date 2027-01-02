@@ -5,7 +5,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 title, run, licences = (Path(p).resolve() for p in sys.argv[1:4])
 files = {f.relative_to(title).as_posix(): f for f in title.rglob('*') if f.is_file() and f.name != 'about.txt'}
-for name in ['app.mjs', 'rapier.js', 'web.js', 'worker-web.js']: files['assets/' + name] = run / name
+for name in ['app.mjs', 'worker.mjs', 'rapier.js', 'web.js', 'worker-web.js']: files['assets/' + name] = run / name
 for f in (root / 'full/fonts').iterdir(): files['assets/fonts/' + f.name] = f
 for f in (run / 'cache').iterdir(): files['assets/cache/' + f.name] = f
 files['assets/LICENCES.txt'] = licences

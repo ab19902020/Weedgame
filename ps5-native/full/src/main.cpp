@@ -41,11 +41,13 @@ static bool finish(JSValue v){bool ok=!JS_IsException(v);if(!ok){auto e=JS_GetEx
 static bool safe(const char*p){return p&&*p&&p[0]!='/'&&!strstr(p,"..")&&!strchr(p,'\\')&&strlen(p)<500;}
 static uint8_t*load(const char*p,size_t*n){if(!safe(p))return nullptr;std::string path=std::string(BASE)+p;int fd=open(path.c_str(),O_RDONLY);if(fd<0)return nullptr;struct stat s;if(fstat(fd,&s)||!S_ISREG(s.st_mode)||s.st_size>256<<20){close(fd);return nullptr;}
  auto d=(uint8_t*)malloc(s.st_size+1);size_t k=0;while(d&&k<(size_t)s.st_size){auto r=read(fd,d+k,s.st_size-k);if(r<=0){free(d);d=nullptr;break;}k+=r;}close(fd);if(d)d[k]=0,*n=k;return d;}
-struct Job{std::string path;uint8_t*in=nullptr;size_t n=0;bool image=false,sound=false;int ch=0,frames=0,rate=0;JSValue done;JSContext*x=nullptr;uint8_t*out=nullptr;size_t size=0;uint32_t w=0,h=0;};
+size_t surfaceSize();uint8_t*surfaceMake(int,const uint8_t*,int,int,const uint8_t*,int,int);
+struct Job{int surface=-1;std::string path;uint8_t*in=nullptr;size_t n=0;bool image=false,sound=false;int ch=0,frames=0,rate=0;JSValue done;JSContext*x=nullptr;uint8_t*out=nullptr;size_t size=0;uint32_t w=0,h=0;};
 static std::deque<Job*> todo,ready;static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;static pthread_cond_t wake=PTHREAD_COND_INITIALIZER;static int pending;
 static void*worker(void*){for(;;){pthread_mutex_lock(&lock);while(todo.empty())pthread_cond_wait(&wake,&lock);auto j=todo.front();todo.pop_front();pthread_mutex_unlock(&lock);
- if(!j->path.empty())j->in=load(j->path.c_str(),&j->n);
- if(j->sound){j->out=(uint8_t*)soundDecode(j->in,j->n,&j->ch,&j->frames,&j->rate);if(!j->out)printf("sound not read: %zu bytes, starts %.16s\n",j->n,(char*)j->in);free(j->in);j->in=nullptr;}
+ if(j->surface>=0){uint32_t w[2]={},h[2]={};uint8_t*p[2]={};for(int i=0;i<2;i++){size_t n;if(auto b=load((j->path+(i?"_n.jpg":"_a.jpg")).c_str(),&n)){p[i]=ui_image(b,n,&w[i],&h[i]);free(b);}}if(p[0]&&p[1])j->out=surfaceMake(j->surface,p[0],w[0],h[0],p[1],w[1],h[1]),j->size=surfaceSize();for(int i=0;i<2;i++)if(p[i])ui_free(p[i],(size_t)w[i]*h[i]*4);}
+ else if(!j->path.empty())j->in=load(j->path.c_str(),&j->n);
+ if(j->surface>=0);else if(j->sound){j->out=(uint8_t*)soundDecode(j->in,j->n,&j->ch,&j->frames,&j->rate);if(!j->out)printf("sound not read: %zu bytes, starts %.16s\n",j->n,(char*)j->in);free(j->in);j->in=nullptr;}
  else if(j->image){if(j->in)j->out=ui_image(j->in,j->n,&j->w,&j->h),j->size=(size_t)j->w*j->h*4;free(j->in);j->in=nullptr;}else j->out=j->in,j->size=j->n;
  pthread_mutex_lock(&lock);ready.push_back(j);pthread_mutex_unlock(&lock);}return nullptr;}
 static void freeBytes(JSRuntime*,void*,void*p){free(p);}
@@ -55,8 +57,8 @@ static void deliver(){for(;;){pthread_mutex_lock(&lock);Job*j=nullptr;if(!ready.
  JSValue a[3]={j->out?JS_NewArrayBuffer(c,j->out,j->size,j->image?freeImage:freeBytes,(void*)(uintptr_t)j->size,false):JS_NULL,JS_NewInt32(c,j->w),JS_NewInt32(c,j->h)};
  finish(JS_Call(c,j->done,JS_UNDEFINED,3,a));JS_FreeValue(c,a[0]);JS_FreeValue(c,j->done);JS_FreeContext(c);delete j;}}
 // readAsync(path,done)   decodeAsync(path or bytes,done)
-static JSValue async(JSContext*c,JSValueConst,int,JSValueConst*a,int image){auto j=new Job;j->image=image==1;j->sound=image==2;uint8_t*p;size_t n;if(JS_IsString(a[0])){auto s=JS_ToCString(c,a[0]);j->path=s;JS_FreeCString(c,s);}else if(bytesOf(c,a[0],p,n)){j->in=(uint8_t*)malloc(n+1);memcpy(j->in,p,n);j->n=n;}else{delete j;return JS_ThrowTypeError(c,"bytes");}
- j->x=JS_DupContext(c);j->done=JS_DupValue(c,a[1]);pending++;pthread_mutex_lock(&lock);todo.push_back(j);pthread_mutex_unlock(&lock);pthread_cond_signal(&wake);return JS_UNDEFINED;}
+static JSValue async(JSContext*c,JSValueConst,int,JSValueConst*a,int image){auto j=new Job;int layer=-1;if(image==3)JS_ToInt32(c,&layer,a[1]),j->surface=layer;j->image=image==1;j->sound=image==2;uint8_t*p;size_t n;if(JS_IsString(a[0])){auto s=JS_ToCString(c,a[0]);j->path=s;JS_FreeCString(c,s);}else if(bytesOf(c,a[0],p,n)){j->in=(uint8_t*)malloc(n+1);memcpy(j->in,p,n);j->n=n;}else{delete j;return JS_ThrowTypeError(c,"bytes");}
+ j->x=JS_DupContext(c);j->done=JS_DupValue(c,a[image==3?2:1]);pending++;pthread_mutex_lock(&lock);todo.push_back(j);pthread_mutex_unlock(&lock);pthread_cond_signal(&wake);return JS_UNDEFINED;}
 
 // Saved files are written whole beside the old one and then take its place, on a thread of their own
 struct Write{std::string name;std::string data;};static std::deque<Write> writes;static pthread_mutex_t saveLock=PTHREAD_MUTEX_INITIALIZER;static pthread_cond_t saveWake=PTHREAD_COND_INITIALIZER,saveDone=PTHREAD_COND_INITIALIZER;static bool saving;
@@ -144,7 +146,8 @@ static void*workerMain(void*q){
  auto jobs=[&]{JSContext*j;int k;while((k=JS_ExecutePendingJob(r,&j))!=0)if(k<0)say(j);};
  const char*pre="globalThis.self=globalThis.window=globalThis;globalThis.location={origin:'https://county.local',href:'https://county.local/";auto preset=std::string(pre)+(t->file.empty()?"worker.js":t->file.substr(4))+"'}";run(preset.c_str(),preset.size(),"host");JS_SetModuleLoaderFunc(r,moduleName,module,nullptr);size_t n;if(auto b=load("worker-web.js",&n)){run((char*)b,n,"worker-web.js");free(b);}
  if(t->file.empty())run(t->code.c_str(),t->code.size(),"blob");else if(t->isModule){auto f=JS_NewString(x,t->file.c_str());auto v=runModule(x,JS_UNDEFINED,1,&f);if(JS_IsException(v))say(x);JS_FreeValue(x,v);JS_FreeValue(x,f);}
- else if(auto b=load(t->file.c_str(),&n)){run((char*)b,n,t->file.c_str());free(b);}else printf("worker: missing %s\n",t->file.c_str());
+ else if(auto b=load(t->file=="www/worker.js"?"worker.mjs":t->file.c_str(),&n)){ // the builder of the world is the changed one of houses.cjs
+ run((char*)b,n,t->file.c_str());free(b);}else printf("worker: missing %s\n",t->file.c_str());
  jobs();
  for(;;){pthread_mutex_lock(&t->m);while(t->in.empty()&&!t->stop){timespec w;clock_gettime(CLOCK_REALTIME,&w);w.tv_nsec+=20000000;if(w.tv_nsec>=1000000000)w.tv_sec++,w.tv_nsec-=1000000000;if(pthread_cond_timedwait(&t->cv,&t->m,&w))break;}bool stop=t->stop;Message m{};if(!t->in.empty())m=t->in.front(),t->in.pop_front();pthread_mutex_unlock(&t->m);if(stop)break;
   if(m.p){auto v=JS_ReadObject(x,m.p,m.n,JS_READ_OBJ_REFERENCE);free(m.p);if(JS_IsException(v))say(x);else{auto f=JS_GetPropertyStr(x,g,"onmessage");auto e=JS_NewObject(x);JS_SetPropertyStr(x,e,"data",v);auto z=JS_IsFunction(x,f)?JS_Call(x,f,g,1,&e):JS_UNDEFINED;if(JS_IsException(z))say(x);JS_FreeValue(x,z);JS_FreeValue(x,e);JS_FreeValue(x,f);}}
@@ -221,7 +224,7 @@ static void endPage(JSValue game){
  while(pending){Job*j=nullptr;pthread_mutex_lock(&lock);if(!ready.empty()){j=ready.front();ready.pop_front();}pthread_mutex_unlock(&lock);if(!j){usleep(1000);continue;}pending--;if(j->out){if(j->image)ui_free(j->out,j->size);else free(j->out);}JS_FreeValue(c,j->done);JS_FreeContext(j->x);delete j;}
  saved();JS_FreeValue(c,game);wasmRelease(c);hotEnd(c);JS_FreeContext(c);JS_FreeRuntime(rt);wasmEnd();glq::ask(glReset);c=nullptr;rt=nullptr;}
 static void files(JSContext*c,JSValue g){
- JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));JS_SetPropertyStr(c,g,"decodeSound",JS_NewCFunctionMagic(c,async,"decodeSound",2,JS_CFUNC_generic_magic,2));
+ JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"surfaceAsync",JS_NewCFunctionMagic(c,async,"surfaceAsync",3,JS_CFUNC_generic_magic,3));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));JS_SetPropertyStr(c,g,"decodeSound",JS_NewCFunctionMagic(c,async,"decodeSound",2,JS_CFUNC_generic_magic,2));
  JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
  JS_SetPropertyStr(c,g,"runScript",JS_NewCFunction(c,runScript,"runScript",2));JS_SetPropertyStr(c,g,"runModule",JS_NewCFunction(c,runModule,"runModule",1));}
 static int play(int argc,char**argv){
