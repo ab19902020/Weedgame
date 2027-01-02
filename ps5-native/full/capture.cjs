@@ -6,6 +6,11 @@ global.readText=p=>fs.readFileSync(p,'utf8')
 global.cacheNet=(d,u)=>{
  fs.mkdirSync('cache',{recursive:true})
  let n=0
+ // JSON keeps neither classes nor shared objects, so both are looked for. restoreNet must know every one named here
+ const at=new Map(),odd={};const look=(v,w)=>{if(!v||typeof v!=='object'||ArrayBuffer.isView(v))return;const where=w.replace(/\[\d+\]/g,'[]');if(at.has(v)){const k='shared '+at.get(v)+' = '+where;odd[k]=(odd[k]||0)+1;return}at.set(v,where)
+  const P=Object.getPrototypeOf(v);if(P&&![Object.prototype,Array.prototype,Map.prototype,Set.prototype].includes(P)){const k='class '+where;odd[k]=(odd[k]||0)+1}
+  if(v instanceof Map)for(const [,x] of v)look(x,w+'{}');else if(v instanceof Set)for(const x of v)look(x,w+'<>');else if(Array.isArray(v))v.forEach((x,i)=>look(x,w+'['+i+']'));else for(const k in v)look(v[k],w+'.'+k)}
+ look(d,'d');look(u.bridges56,'bridges');look(u.coastRoads,'coast');for(const k in odd)console.log('network',k,odd[k])
  const txt=JSON.stringify({d,bridges:u.bridges56,coast:u.coastRoads},(k,v)=>{
   if(ArrayBuffer.isView(v)){const f='cache/a'+n++;fs.writeFileSync(f,v);return {arrayFile:f,typed:v.constructor.name}}
   if(v instanceof Set)return {rtcSet:[...v]}

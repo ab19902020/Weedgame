@@ -20,13 +20,17 @@ G.saveNow=()=>{if(up)return up.saveNow();local.now();session.now();for(const f o
 const open=new Map(),dirty=new Map()
 const request=(f,t)=>{const r={result:undefined,error:null,onsuccess:null,onerror:null};later(()=>{try{r.result=f();r.onsuccess?.({target:r})}catch(e){r.error=e;r.onerror?.({target:r,preventDefault(){}})}t?.done()});t&&t.wait++;return r}
 const order=(a,b)=>{const x=JSON.parse(a),y=JSON.parse(b);return x<y?-1:x>y?1:0}
+// Files (Blob) inside a record are kept as their bytes
+const plain=v=>v&&typeof v==='object'&&(Array.isArray(v)||Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null)
+const walk=(v,f)=>{const r=f(v);if(r!==undefined)return r;if(!plain(v))return v;if(Array.isArray(v))return v.map(x=>walk(x,f));const o={};for(const k in v)o[k]=walk(v[k],f);return o}
+const freeze=v=>walk(v,x=>x&&x.bytes&&x.arrayBuffer?{$blob:x.type||'',bytes:x.bytes}:undefined),thaw=v=>walk(v,x=>x&&x.$blob!==undefined?new Blob([x.bytes],{type:x.$blob}):undefined)
 class Store{
  constructor(d,n,t){this.d=d;this.s=d.stores[n];this.keyPath=this.s.keyPath;this.name=n;this.t=t}
  _keys(){return Object.keys(this.s.rows).sort(order)}
- put(v,k){v=structuredClone(v);return request(()=>{k??=this.keyPath?v[this.keyPath]:undefined;if(k==null){k=this.s.next=(this.s.next||0)+1;if(this.keyPath)v[this.keyPath]=k}this.s.rows[JSON.stringify(k)]=v;this.d.touch();return k},this.t)}
+ put(v,k){v=structuredClone(freeze(v));return request(()=>{k??=this.keyPath?v[this.keyPath]:undefined;if(k==null){k=this.s.next=(this.s.next||0)+1;if(this.keyPath)v[this.keyPath]=k}this.s.rows[JSON.stringify(k)]=v;this.d.touch();return k},this.t)}
  add(v,k){return this.put(v,k)}
- get(k){return request(()=>{const v=this.s.rows[JSON.stringify(k)];return v===undefined?undefined:structuredClone(v)},this.t)}
- getAll(){return request(()=>this._keys().map(k=>structuredClone(this.s.rows[k])),this.t)}
+ get(k){return request(()=>{const v=this.s.rows[JSON.stringify(k)];return v===undefined?undefined:thaw(structuredClone(v))},this.t)}
+ getAll(){return request(()=>this._keys().map(k=>thaw(structuredClone(this.s.rows[k]))),this.t)}
  getAllKeys(){return request(()=>this._keys().map(k=>JSON.parse(k)),this.t)}
  count(){return request(()=>this._keys().length,this.t)}
  delete(k){return request(()=>{delete this.s.rows[JSON.stringify(k)];this.d.touch()},this.t)}

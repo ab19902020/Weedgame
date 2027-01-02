@@ -56,8 +56,8 @@ G.HTMLCanvasElement=T.kinds.canvas=class extends T.HTMLElement{
  get width(){this._sync();return this._w}set width(v){this._sync();v=Math.max(0,v|0);if(v===this._w){this._ctx?._reset();return}this._set('width',String(v))}
  get height(){this._sync();return this._h}set height(v){this._sync();v=Math.max(0,v|0);if(v===this._h){this._ctx?._reset();return}this._set('height',String(v))}
  getContext(t){this._sync();if(t==='webgl2')return framed||G.nativeGL.canvas&&G.nativeGL.canvas!==this&&G.nativeGL.canvas._live?null:webgl(this);return t==='2d'?this._ctx||=new CanvasRenderingContext2D(this):null}
- toDataURL(type='image/png'){const p=pixels(this);return 'data:image/png;base64,'+b64(encodePNG(new Uint8Array(p.data.buffer||p.data),p.width,p.height))}
- toBlob(f){const p=pixels(this);f(new Blob([encodePNG(new Uint8Array(p.data.buffer||p.data),p.width,p.height)],{type:'image/png'}))}
+ toDataURL(type='image/png'){const p=pixels(this);return 'data:image/png;base64,'+b64(new Uint8Array(encodePNG(p.data,p.width,p.height)))}
+ toBlob(f){const p=pixels(this);f(new Blob([encodePNG(p.data,p.width,p.height)],{type:'image/png'}))}
  captureStream(){return null}
 }
 G.HTMLImageElement=T.kinds.img=class extends T.HTMLElement{
@@ -113,7 +113,9 @@ function webgl(canvas){
 // The character maker asks the drawing state back when it turns what it shows into a model for the game
 function watchGL(g){
  const none={at:{}};let va=none,ab=null;const sizes=new WeakMap(),on=(k,f)=>{const was=g[k];g[k]=function(...a){f(...a);return was.apply(this,a)}},A=i=>va.at[i]||={on:false,d:0}
- const of=new WeakMap();on('bindVertexArray',v=>{if(!v)va=none;else{if(!of.has(v))of.set(v,{at:{}});va=of.get(v)}})
+ const of=new WeakMap();on('bindVertexArray',v=>{if(!v)va=none;else{if(!of.has(v))of.set(v,{at:{}});va=of.get(v)};bound[0x85B5]=v||null})
+ // What is bound comes back as the object that was bound, not as its number
+ const bound={0x85B5:null,0x8CA6:null,0x8CAA:null},ask=g.getParameter;on('bindFramebuffer',(t,f)=>{if(t!==0x8CA8)bound[0x8CA6]=f||null;if(t!==0x8CA9)bound[0x8CAA]=f||null});g.getParameter=function(k){return k in bound?bound[k]:ask.call(this,k)}
  on('bindBuffer',(t,b)=>{if(t===g.ARRAY_BUFFER)ab=b;held[t]=b});const held={}
  on('bufferData',(t,d)=>{const b=held[t];if(b)sizes.set(b,typeof d==='number'?d:d.byteLength)})
  on('enableVertexAttribArray',i=>{A(i).on=true});on('disableVertexAttribArray',i=>{A(i).on=false});on('vertexAttribDivisor',(i,d)=>{A(i).d=d})
@@ -125,7 +127,7 @@ G.WebGL2RenderingContext=class{}
 G.status=()=>{const q=auSpent();print('   sound '+q[0].toFixed(1)+'% of a core, longest '+q[1].toFixed(2)+' ms, '+q[2]+' nodes, '+q[3]+' playing');const [d,t,u,b,x]=glStats();print('   GC '+G.GC?.frame+' tiles '+G.GC?.tiles?.loaded+' draws '+d+' tris '+t+' upload '+(u/1e6).toFixed(1)+' MB buffers '+b+' textures '+x+' page '+pageSpent().map(v=>(v/1000).toFixed(1)).join('/')+' ms, asked '+(G.boxAsks||0));G.boxAsks=0}
 const baked=JSON.parse(G.readText('cache/bake.json')||'{}')
 G.bake=(k,fn)=>{if(k in baked)return baked[k];print('not baked: '+k);return fn()}
-G.restoreNet=(u,Net,Index,Grid)=>{
+G.restoreNet=(u,Net,Index,Grid,Coast)=>{
  const data=JSON.parse(G.readText('cache/network.json'),(k,v)=>{
   if(v?.arrayFile)return new G[v.typed](G.readFile(v.arrayFile))
   if(v?.rtcMap)return new Map(v.rtcMap)
@@ -136,7 +138,7 @@ G.restoreNet=(u,Net,Index,Grid)=>{
  d.clsName=i=>d.classes[d.cls[i]]
  for(const k of ['outD','outW','inD'])Object.setPrototypeOf(d[k],Index.prototype)
  Object.setPrototypeOf(d.grid,Grid.prototype)
- u.bridges56=data.bridges;u.coastRoads=data.coast
+ u.bridges56=data.bridges;u.coastRoads=Object.setPrototypeOf(data.coast,Coast.prototype)
  return d
 }
 G.Option=class{constructor(text='',value=text,def=false,sel=false){const o=doc.createElement('option');o.textContent=text;o.value=value;if(sel)o.selected=true;return o}}
@@ -166,7 +168,9 @@ if(framed){
  pageStart(extras,innerWidth,innerHeight,loc.pathname.slice(1))
 }else if(other){
  // Another page of the game, such as the character maker
- pageStart(extras+'html,body,#app,#stage{background:transparent!important}',innerWidth,innerHeight,other[1]);G.startPage=()=>openPage(readText('www/'+other[1]))
+ pageStart(extras+'html,body,#app,#stage{background:transparent!important}'
+  // Reading a face from a photo needs a camera or a gallery, which the console does not give a title
+  +'.big .main,.big+.note{display:none!important}',innerWidth,innerHeight,other[1]);G.startPage=()=>openPage(readText('www/'+other[1]))
 }else{
  doc.body.innerHTML='<div id="boot">Loading…</div><div id="hud"></div>'
  // The game's own canvas lies under the page here

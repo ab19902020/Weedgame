@@ -1,5 +1,7 @@
 set -e
-F=/home/user/ab19902020/weedgame/ps5-native/full; W=/home/user/ab19902020/weedgame/game/www; O=/home/user/tc/full; Q=${RTC_QJS_HOST:-/home/user/tc/qjs-host}
+# The Linux version: build-host.sh. WORK is a folder for everything it makes (it must hold the node_modules of web/package.json, and sound/ with the Opus and minimp3 sources),
+# RTC_QJS_HOST the engine from quickjs.sh. The program runs from $WORK/run
+F=$(cd "$(dirname "$0")" && pwd); W=$(realpath "$F/../../game/www"); O=$(realpath "${WORK:-/home/user/tc/full}"); Q=${RTC_QJS_HOST:-$O/../qjs-host}
 export PATH=/opt/node24/bin:$PATH CARGO_TARGET_DIR=$O/target
 
 export NODE_PATH=$O/node_modules

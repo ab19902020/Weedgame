@@ -14,6 +14,13 @@ pub unsafe extern "C" fn ui_image(p:*const u8,n:usize,w:*mut u32,h:*mut u32)->*m
     unsafe{*w=img.width();*h=img.height();}
     Box::into_raw(img.into_raw().into_boxed_slice()) as *mut u8
 }
+/// Packs RGBA8 as PNG. Free the result with ui_free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ui_png(p:*const u8,w:u32,h:u32,n:*mut usize)->*mut u8{
+    use image::ImageEncoder;let mut out=Vec::new();let e=image::codecs::png::PngEncoder::new_with_quality(&mut out,image::codecs::png::CompressionType::Fast,image::codecs::png::FilterType::Adaptive);
+    if e.write_image(unsafe{bytes(p,w as usize*h as usize*4)},w,h,image::ExtendedColorType::Rgba8).is_err(){return std::ptr::null_mut()}
+    unsafe{*n=out.len();}Box::into_raw(out.into_boxed_slice()) as *mut u8
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ui_free(p:*mut u8,n:usize){unsafe{drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(p,n)))}}
 #[unsafe(no_mangle)]

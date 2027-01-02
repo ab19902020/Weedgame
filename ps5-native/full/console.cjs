@@ -28,4 +28,6 @@ module.exports=src=>{
  put('"Tap a vehicle to"','"Choose a vehicle to"')
  put('Lab \\xB7 compare on this phone','Lab \\xB7 compare on this console')
  put('Not run yet: tap below (about','Not run yet: press the button below (about')
+ put('Tap to edit · photo or presets','Change your character')
+ put('Use a photo of yourself or 19 presets','Start from one of 19 faces')
  return src}

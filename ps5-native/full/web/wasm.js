@@ -1,5 +1,5 @@
 // The WebAssembly object over the modules that were compiled in. A module is known by the length of its code.
-const G=globalThis,sizes={8475:'mesh',6:'rapier'}
+const G=globalThis,sizes={8475:'mesh',40919:'thin',6:'rapier'}
 const which=b=>sizes[b?.byteLength]
 class Module{constructor(b){this._w=which(b);if(!this._w)throw new G.WebAssembly.CompileError('unknown module')}}
 class Memory{constructor(i){this._i=i}get buffer(){return wasmMemory(this._i)}}

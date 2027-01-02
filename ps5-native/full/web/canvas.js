@@ -74,7 +74,7 @@ G.OffscreenCanvas=class{
  get height(){return this._h}set height(v){this._h=v|0;this._ctx?._reset()}
  getContext(t){return t==='2d'?this._ctx||=new CanvasRenderingContext2D(this):null}
  transferToImageBitmap(){const p=this._ctx.getImageData(0,0,this._w,this._h);this._ctx._reset();return new ImageBitmap(p)}
- async convertToBlob(){const p=this.getContext('2d').getImageData(0,0,this._w,this._h);return new Blob([encodePNG(new Uint8Array(p.data.buffer||p.data),this._w,this._h)],{type:'image/png'})}
+ async convertToBlob(){const p=this.getContext('2d').getImageData(0,0,this._w,this._h);return new Blob([encodePNG(p.data,this._w,this._h)],{type:'image/png'})}
  addEventListener(){}removeEventListener(){}
 }
 G.CanvasRenderingContext2D=G.OffscreenCanvasRenderingContext2D=CanvasRenderingContext2D;G.Path2D=Path2D

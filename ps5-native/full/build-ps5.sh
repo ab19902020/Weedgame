@@ -15,7 +15,7 @@ if grep -q "result.heap_size, std::numeric_limits" tooling/native/sce_module_wri
 bash tools/setup-native-dependencies.sh
 cp "$sdk"/lib/libSceAgc*.so .deps/native/ps5-payload-sdk/target/lib/
 PS5_PAYLOAD_SDK=$app/.deps/native/ps5-payload-sdk PS5_CLANG=${PS5_CLANG:-$(command -v clang-18)} USE_CCACHE=0 AR=llvm-ar-18 sh "$here/opus.sh" "$work/opus-ps5" sh "$app/tooling/prospero-clang18"
-# The game's two WebAssembly modules, already turned into C by build-host.sh
+# The game's WebAssembly modules, already turned into C by build-host.sh
 wasm='-DWASM_RT_USE_MMAP=0 -DWASM_RT_MEMCHECK_BOUNDS_CHECK=1 -DWASM_RT_TRAP_HANDLER=wasmTrap -DWASM_RT_MAX_CALL_STACK_DEPTH=2000'
 if [ ! -s "$work/wasm-ps5/libwasm.a" ]||[ "$work/wasm/gate.inc" -nt "$work/wasm-ps5/libwasm.a" ]; then
  rm -rf "$work/wasm-ps5";mkdir -p "$work/wasm-ps5"
@@ -30,7 +30,7 @@ cp "$work"/sound/opus/include/*.h "$work/sound/minimp3/minimp3.h" "$work/glconst
 sed "s/heap_size = 128u/heap_size = 3584u/;s/= 3584u \* 1024u/= (size_t)3584u * 1024u/" "$gl/app_heap.c" > county/code/app_heap.c
 sed 's/ps5-opengl.log/rtc-full.log/g' "$gl/runtime_shims.c" > county/code/runtime_shims.c
 convert "$www/icon192.png" -resize 512x512! PNG32:county/sys/icon0.png
-sed -e 's/01.000.000/1.000.013/g' -e 's/99005/99199/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY1387/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - Full Port Preview 13/' "$gl/param.json" > county/sys/param.json
+sed -e 's/01.000.000/1.000.014/g' -e 's/99005/99200/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY1487/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - Full Port Preview 14/' "$gl/param.json" > county/sys/param.json
 cp -r "$sdk/include" county/
 cp "$CARGO_TARGET_DIR/x86_64-ps5-freebsd/release/libcounty_ui.a" "$work/opus-ps5/libopus.a" county/
 llvm-ar-18 rcs county/libquickjs.a "$qjs"/*.o
@@ -38,4 +38,4 @@ D=.deps/native/ps5-payload-sdk/target/lib
 printf 'SEARCH_DIR("%s")\nSEARCH_DIR("%s/lib")\nEXTERN(ps5_agc_gate2_run)\nGROUP(county/libcounty_ui.a county/libopus.a county/libquickjs.a county/libwasm.a .deps/native/zlib/root/usr/lib/libz.a "%s/lib/libPS5OpenGL.a" %s/libunwind.a %s/libc++abi.a %s/libc++.a "%s/lib/linux/libclang_rt.builtins-x86_64.a")\n' $D "$sdk" "$sdk" $D $D $D "$(clang-18 --print-resource-dir)" > county/gl.a
 printf 'Run the County\n' > county/assets/about.txt
 USE_CCACHE=0 make app APP_SOURCE_DIR=county/code APP_ASSETS=county/assets APP_SCE_SYS=county/sys APP_PARAM=county/sys/param.json APP_INCLUDE_PATHS=county/include APP_STATIC_ARCHIVES=county/gl.a APP_DEFINITIONS="${wasm//-D/}" APP_WRAP_SYMBOLS="malloc calloc realloc free posix_memalign malloc_usable_size"
-mkdir -p "$out";cp -r dist/PPSA99199/. "$out"/
+mkdir -p "$out";cp -r dist/PPSA99200/. "$out"/

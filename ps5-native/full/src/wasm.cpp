@@ -25,7 +25,7 @@ template<auto*f>static JSValue gate(JSContext*c,Instance*n,int argc,JSValueConst
 template<class R,class...A>static R ask(Instance*n,int k,A...a){auto c=n->c;JSValue v[sizeof...(A)+1]={give<A>(c,a)...,JS_UNDEFINED};auto f=JS_GetPropertyUint32(c,n->imports,k);auto keep=way;auto r=JS_Call(c,f,JS_UNDEFINED,sizeof...(A),v);way=keep;JS_FreeValue(c,f);for(size_t i=0;i<sizeof...(A);i++)JS_FreeValue(c,v[i]);if(JS_IsException(r)){thrown=true;longjmp(*way,100);}if constexpr(std::is_void_v<R>){JS_FreeValue(c,r);return;}else{R x=take<R>(c,1,&r,0);JS_FreeValue(c,r);return x;}}
 #include "gate.inc"
 struct Module{const char*name;const Export*has;size_t n;const char*const*ask;size_t asks;void(*make)(Instance*);void(*end)(Instance*);};
-static const Module modules[]={{"rapier",rapier_has,std::size(rapier_has),rapier_ask,std::size(rapier_ask),rapier_make,rapier_end},{"mesh",mesh_has,std::size(mesh_has),mesh_ask,0,mesh_make,mesh_end}};
+static const Module modules[]={{"rapier",rapier_has,std::size(rapier_has),rapier_ask,std::size(rapier_ask),rapier_make,rapier_end},{"mesh",mesh_has,std::size(mesh_has),mesh_ask,0,mesh_make,mesh_end},{"thin",thin_has,std::size(thin_has),thin_ask,0,thin_make,thin_end}};
 static thread_local std::vector<Instance*> made;
 template<class F>static JSValue guarded(JSContext*c,F f){jmp_buf here;auto keep=way;way=&here;int k=setjmp(here);if(k==0){auto r=f();way=keep;return r;}way=keep;if(k==100&&thrown){thrown=false;return JS_EXCEPTION;}return JS_ThrowInternalError(c,"wasm: %s",wasm_rt_strerror((wasm_rt_trap_t)(k-1)));}
 static JSValue callExport(JSContext*c,JSValueConst,int argc,JSValueConst*a,int k,JSValue*d){auto n=(Instance*)JS_GetOpaque(d[0],instanceClass);auto&m=modules[k>>12];return guarded(c,[&]{return m.has[k&4095].go(c,n,argc,a);});}

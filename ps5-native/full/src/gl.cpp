@@ -59,14 +59,22 @@ CALL(StencilFuncSeparate,i(0),i(1),i(2),i(3)) CALL(StencilOpSeparate,i(0),i(1),i
 CALL(GenerateMipmap,i(0)) CALL(TexParameteri,i(0),i(1),i(2)) 
 // Slanted surfaces as sharp as the console can
 F(TexParameterf){int k=i(1);float v=d(2);if(k==0x84FE&&v>1)v=16;gl(glTexParameterf,i(0),k,v);U;} CALL(TexStorage2D,i(0),i(1),i(2),i(3),i(4)) CALL(TexStorage3D,i(0),i(1),i(2),i(3),i(4),i(5))
-CALL(BindBuffer,i(0),o(1)) CALL(BindBufferBase,i(0),i(1),o(2)) CALL(BindBufferRange,i(0),i(1),o(2),i(3),i(4)) CALL(BindTexture,i(0),o(1)) CALL(BindRenderbuffer,i(0),o(1)) CALL(BindTransformFeedback,i(0),o(1))
+
+// Which index buffer each vertex array has. A browser refuses to draw indices without one; a driver would read them from address 0.
+static std::vector<GLuint> indexOf(1);static GLuint vaoNow;
+// Three.js uploads indices while another object's array may still be bound and then binds none, which leaves that object without its own. It gets them back.
+static GLuint indexBefore;
+F(BindBuffer){GLuint b=o(1);if(i(0)==GL_ELEMENT_ARRAY_BUFFER){if(b)indexBefore=indexOf[vaoNow];else if(vaoNow)b=indexBefore;indexOf[vaoNow]=b;}gl(glBindBuffer,i(0),b);U;}
+static bool indexed(JSContext*c){if(indexOf[vaoNow])return true;
+ static int told;if(told++<5){JS_ThrowTypeError(c,"draw");JSValue e=JS_GetException(c),s=JS_GetPropertyStr(c,e,"stack");auto t=JS_ToCString(c,s);printf("draw without an index buffer, left out\n%s",t?t:"");JS_FreeCString(c,t);JS_FreeValue(c,s);JS_FreeValue(c,e);}return false;}
+CALL(BindBufferBase,i(0),i(1),o(2)) CALL(BindBufferRange,i(0),i(1),o(2),i(3),i(4)) CALL(BindTexture,i(0),o(1)) CALL(BindRenderbuffer,i(0),o(1)) CALL(BindTransformFeedback,i(0),o(1))
 CALL(BeginTransformFeedback,i(0)) CALL(EndTransformFeedback) CALL(EndQuery,i(0)) CALL(UseProgram,o(0))
 CALL(AttachShader,o(0),o(1)) CALL(DetachShader,o(0),o(1)) CALL(CompileShader,o(0))  CALL(ValidateProgram,o(0))
 CALL(RenderbufferStorage,i(0),i(1),i(2),i(3)) CALL(RenderbufferStorageMultisample,i(0),i(1),i(2),i(3),i(4)) CALL(FramebufferRenderbuffer,i(0),i(1),i(2),o(3)) CALL(FramebufferTexture2D,i(0),i(1),i(2),o(3),i(4)) CALL(FramebufferTextureLayer,i(0),i(1),o(2),i(3),i(4))
 CALL(BlitFramebuffer,i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7),i(8),i(9)) CALL(CopyTexSubImage2D,i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7)) CALL(CopyTexSubImage3D,i(0),i(1),i(2),i(3),i(4),i(5),i(6),i(7),i(8)) CALL(CopyBufferSubData,i(0),i(1),i(2),i(3),i(4))
 CALL(EnableVertexAttribArray,i(0)) CALL(DisableVertexAttribArray,i(0)) CALL(VertexAttribDivisor,i(0),i(1)) CALL(VertexAttribPointer,i(0),i(1),i(2),i(3),i(4),(void*)(uintptr_t)(uint32_t)i(5)) CALL(VertexAttribIPointer,i(0),i(1),i(2),i(3),(void*)(uintptr_t)(uint32_t)i(4)) CALL(VertexAttrib4f,i(0),d(1),d(2),d(3),d(4))
 CALL(UniformBlockBinding,o(0),i(1),i(2)) CALL(Flush) CALL(Finish)
-F(BindVertexArray){auto v=o(0);gl(glBindVertexArray,v?v:emptyVao);U;}
+F(BindVertexArray){auto v=o(0);vaoNow=v;indexBefore=0;if(v>=indexOf.size())indexOf.resize(v+1024);gl(glBindVertexArray,v?v:emptyVao);U;}
 F(Enable){int k=i(0);if(k!=GL_DITHER)gl(glEnable,k);U;} F(Disable){gl(glDisable,i(0));U;}
 F(Hint){U;} F(LineWidth){U;}
 // Draws. NODRAW=1 on Linux leaves them out, to time everything but the GPU.
@@ -78,10 +86,10 @@ static const bool skip=false;
 static void count(int mode,int64_t verts,int64_t inst){glStats.draws++;glStats.tris+=verts/(mode==GL_TRIANGLES?3:1)*inst;}
 F(DrawArrays){if(!skip)gl(glDrawArrays,i(0),i(1),i(2));count(i(0),i(2),1);U;}
 F(DrawArraysInstanced){if(!skip)gl(glDrawArraysInstanced,i(0),i(1),i(2),i(3));count(i(0),i(2),i(3));U;}
-F(DrawElements){if(!skip)gl(glDrawElements,i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3));count(i(0),i(1),1);U;}
-F(DrawElementsInstanced){if(!skip)gl(glDrawElementsInstanced,i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3),i(4));count(i(0),i(1),i(4));U;}
+F(DrawElements){if(!indexed(c))U;if(!skip)gl(glDrawElements,i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3));count(i(0),i(1),1);U;}
+F(DrawElementsInstanced){if(!indexed(c))U;if(!skip)gl(glDrawElementsInstanced,i(0),i(1),i(2),(void*)(uintptr_t)(uint32_t)i(3),i(4));count(i(0),i(1),i(4));U;}
 // multiDrawElementsWEBGL(mode,counts,countsOffset,type,offsets,offsetsOffset,drawcount)
-F(MultiDrawElements){uint8_t*p,*q;size_t l,m;if(!bytesOf(c,a[1],p,l)||!bytesOf(c,a[4],q,m))return JS_ThrowTypeError(c,"multiDraw");
+F(MultiDrawElements){if(!indexed(c))U;uint8_t*p,*q;size_t l,m;if(!bytesOf(c,a[1],p,l)||!bytesOf(c,a[4],q,m))return JS_ThrowTypeError(c,"multiDraw");
  int k=i(6);auto cnt=(GLsizei*)p+i(2);auto off=(int32_t*)q+i(5);if(k<0||(cnt+k)>(GLsizei*)(p+l)||(off+k)>(int32_t*)(q+m))return JS_ThrowRangeError(c,"multiDraw");
  auto v=(const void**)data(nullptr,k*12);auto held=(GLsizei*)(v+k);int64_t t=0;for(int j=0;j<k;j++){v[j]=(void*)(uintptr_t)(uint32_t)off[j];t+=held[j]=cnt[j];}
  if(!skip)gl(glMultiDrawElements,i(0),held,i(3),v,k);count(i(0),t,1);U;}
@@ -90,7 +98,9 @@ F(MultiDrawArrays){uint8_t*p,*q;size_t l,m;if(!bytesOf(c,a[1],p,l)||!bytesOf(c,a
 // Names are made in stock, so that making an object does not wait for the graphics thread
 static std::vector<std::vector<GLuint>*> stocks; // all of them, to empty when the page is left
 static GLuint fromStock(std::vector<GLuint>&stock,void(*gen)(GLsizei,GLuint*)){if(stock.empty()){if(std::find(stocks.begin(),stocks.end(),&stock)==stocks.end())stocks.push_back(&stock);stock.resize(512);ask([&]{gen(512,stock.data());});}auto v=stock.back();stock.pop_back();return v;}
-#define GEN(name) F(Create##name){static std::vector<GLuint> stock;return make(c,fromStock(stock,glGen##name##s));} F(Delete##name){GLuint v=o(0);if(v){put([v]{glDelete##name##s(1,&v);});JS_SetOpaque(a[0],nullptr);}U;}
+#define GEN(name) F(Create##name){static std::vector<GLuint> stock;return make(c,fromStock(stock,glGen##name##s));} F(Delete##name){GLuint v=o(0);if(v){gone##name(v);put([v]{glDelete##name##s(1,&v);});JS_SetOpaque(a[0],nullptr);}U;}
+static void goneBuffer(GLuint v){if(indexBefore==v)indexBefore=0;if(indexOf[vaoNow]==v)indexOf[vaoNow]=0;} static void goneVertexArray(GLuint v){if(v<indexOf.size())indexOf[v]=0;if(vaoNow==v)vaoNow=0;}
+static void goneTexture(GLuint){} static void goneRenderbuffer(GLuint){} static void goneFramebuffer(GLuint){} static void goneTransformFeedback(GLuint){}
 GEN(Buffer) GEN(Texture) GEN(Renderbuffer) GEN(Framebuffer) GEN(VertexArray) GEN(TransformFeedback)
 F(CreateQuery){static std::vector<GLuint> stock;return make(c,fromStock(stock,glGenQueries));} F(DeleteQuery){GLuint v=o(0);if(v){put([v]{glDeleteQueries(1,&v);});JS_SetOpaque(a[0],nullptr);}U;}
 F(CreateProgram){return make(c,ask([]{return glCreateProgram();}));} F(CreateShader){int k=i(0);return make(c,ask([k]{return glCreateShader(k);}));}
@@ -272,7 +282,7 @@ void glPresent(unsigned target,int w,int h){
  glBlendEquationSeparate(bs[4],bs[5]);glBlendFuncSeparate(bs[0],bs[1],bs[2],bs[3]);glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sam);glActiveTexture(unit);glUseProgram(prog);glBindVertexArray(vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dr);glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
 }
 // Leaves the context as it was before the first page: none of the game's objects and the state a new one starts with
-void glReset(){place[0]=place[1]=0;place[2]=place[3]=1;
+void glReset(){vaoNow=0;indexOf.assign(1,0);place[0]=place[1]=0;place[2]=place[3]=1;
  glFinish();glUseProgram(0);glBindVertexArray(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glBindRenderbuffer(GL_RENDERBUFFER,0);glBindTransformFeedback(GL_TRANSFORM_FEEDBACK,0);
  for(GLenum t:{GL_ARRAY_BUFFER,GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,GL_PIXEL_PACK_BUFFER,GL_PIXEL_UNPACK_BUFFER,GL_UNIFORM_BUFFER,GL_TRANSFORM_FEEDBACK_BUFFER})glBindBuffer(t,0);
  const GLuint top=1<<17;pageTex=pageProg=pageVao=0;pageW=pageH=0;for(auto v:stocks)v->clear();queries.clear();for(auto&v:linked)v=0;

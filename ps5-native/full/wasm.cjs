@@ -1,4 +1,4 @@
-// Takes the two WebAssembly modules out of the game (physics and mesh decoding): node wasm.cjs <game/www> <folder>
+// Takes the WebAssembly modules out of the game (physics, mesh decoding, and the character maker's mesh simplifier): node wasm.cjs <game/www> <folder>
 const fs=require('fs'),[,,www,out]=process.argv
 const app=fs.readFileSync(www+'/app.js','utf8'),rap=fs.readFileSync(www+'/rapier.js','utf8')
 fs.mkdirSync(out,{recursive:true})
@@ -9,12 +9,13 @@ const all=[...app.matchAll(/"(b9H79T[^"]{500,})"/g)].map(m=>m[1]);if(!all.length
 const s=new Uint8Array([32,0,65,2,1,106,34,33,3,128,11,4,13,64,6,253,10,7,15,116,127,5,8,12,40,16,19,54,20,9,27,255,113,17,42,67,24,23,146,148,18,14,22,45,70,69,56,114,101,21,25,63,75,136,108,28,118,29,73,115])
 const plain=g=>{const x=new Uint8Array(g.length);for(let b=0;b<g.length;++b){const y=g.charCodeAt(b);x[b]=y>96?y-97:y>64?y-39:y+4}let w=0;for(let b=0;b<g.length;++b)x[w++]=x[b]<60?s[x[b]]:(x[b]-60)*64+x[++b];return Buffer.from(x.buffer.slice(0,w))}
 all.map(plain).forEach((m,i)=>{console.log(i,m.length,WebAssembly.validate(m));fs.writeFileSync(out+'/mesh'+i+'.wasm',m)})
-// Both become C with wasm2c (wabt 1.0.34), and every export and import gets its line in a table for src/wasm.cpp
+fs.writeFileSync(out+'/thin.wasm',plain(fs.readFileSync(www+'/maker/vendor/meshopt_simplifier.js','utf8').match(/'(b9H79T[^']{500,})'/)[1]))
+// All become C with wasm2c (wabt 1.0.34), and every export and import gets its line in a table for src/wasm.cpp
 const run=(c,...a)=>require('child_process').execFileSync(c,a,{cwd:out,stdio:'inherit'})
 fs.renameSync(out+'/mesh0.wasm',out+'/mesh.wasm');fs.rmSync(out+'/mesh1.wasm')
 let gate='// Made by wasm.cjs\n'
-for(const m of ['rapier','mesh']){
- run('wasm2c',m+'.wasm','-n',m,'--num-outputs',m==='mesh'?'1':'24','-o',m+'.c')
+for(const m of ['rapier','mesh','thin']){
+ run('wasm2c',m+'.wasm','-n',m,'--num-outputs',m==='rapier'?'24':'1','-o',m+'.c')
  const h=fs.readFileSync(out+`/${m}.h`,'utf8'),ex=[],im=[]
  for(const [,name,ret,fn,args] of h.matchAll(/\/\* export: '([^']+)' \*\/\n(\w+\*?) (\w+)\(([^)]*)\);/g))if(ret!=='wasm_rt_memory_t*'&&!ret.endsWith('*'))ex.push([name,fn])
  for(const [,mod,name,ret,fn,args] of h.matchAll(/\/\* import: '([^']+)' '([^']+)' \*\/\n(\w+) (\w+)\(([^)]*)\);/g))im.push([name,ret,fn,args.split(',').slice(1).map(s=>s.trim())])

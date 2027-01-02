@@ -14,6 +14,13 @@ static std::map<void*,int> who;
 static void noteWait(){static const bool on=getenv("WAITS");if(!on)return;void*b[4];Dl_info d;int n=backtrace(b,4);for(int j=1;j<n;j++)if(dladdr(b[j],&d))who[(void*)((char*)b[j]-(char*)d.dli_fbase)]++;static int k;if(++k%200==0){printf("waits");for(auto&w:who)if(w.second>3)printf(" %p:%d",w.first,w.second);puts("");who.clear();}}
 #endif
 namespace glq{
+// The command under way, for a debugger
+#ifdef HOST
+Head*volatile current;
+#define NOTE(h) current=h;
+#else
+#define NOTE(h)
+#endif
 long waits;double waited;
 static_assert(sizeof(Head)<=16);
 struct Batch{char*p;size_t cap,used;};
@@ -40,7 +47,7 @@ void presented(){pthread_mutex_lock(&m);ahead--;pthread_mutex_unlock(&m);pthread
 void pace(){submit();pthread_mutex_lock(&m);ahead++;while(ahead>1)pthread_cond_wait(&done,&m);pthread_mutex_unlock(&m);}
 static void*loop(void*){
  for(;;){pthread_mutex_lock(&m);while(queue.empty())pthread_cond_wait(&work,&m);static std::vector<Batch> mine;mine.swap(queue);pthread_mutex_unlock(&m);
-  for(auto&b:mine){for(size_t at=0;at<b.used;){auto h=(Head*)(b.p+at);size_t k=h->size;h->run(b.p+at+16);at+=k;}
+  for(auto&b:mine){for(size_t at=0;at<b.used;){auto h=(Head*)(b.p+at);size_t k=h->size;NOTE(h)h->run(b.p+at+16);at+=k;}
    pthread_mutex_lock(&m);taken++;queued-=b.cap;bool keep=b.cap==NORMAL&&spare.size()<64;if(keep)spare.push_back(b);pthread_mutex_unlock(&m);pthread_cond_broadcast(&done);if(!keep)free(b.p);}
   mine.clear();}
  return nullptr;}

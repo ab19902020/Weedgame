@@ -6,6 +6,8 @@ module.exports=src=>{
  put('cloudSteps:12,outH:1080,outHDesk:2160,pixelRatio:[.75,1.25,1.5],shadow:{size:1536,near:3072,extent:60,far:540,every:2},antialias:true,fsr:true,outPr:2,scale:[.55,.8,1],treeDist:380,treeNear:110,lampDist:290,signDist:210,markDist:400,vehicleDist:560,peopleDist:150,post:true,ao:{scale:.45,samples:8},bloom:.26,ibl:48,iblEvery:12,grass:true,ssr:{scale:.35,quality:.3}',
   'cloudSteps:20,outH:2160,outHDesk:2160,pixelRatio:[.75,1.25,1.5],shadow:{size:3072,near:4096,extent:60,far:540,every:2},antialias:true,fsr:true,outPr:2,scale:devicePixelRatio>1.5?[.4,.56,.75]:devicePixelRatio>1?[.55,.81,1]:[.7,1,1],treeDist:520,treeNear:150,lampDist:380,signDist:280,markDist:520,vehicleDist:560,peopleDist:150,post:true,ao:{scale:.75,samples:16},bloom:.26,ibl:128,iblEvery:12,grass:true,shafts:true,ssr:{scale:.6,quality:.55}')
  // Contact shadows: more steps, and out to 80 m in place of 42
+ // The sky is painted whole once and then refreshed a piece at a time. Done before its shader was ready, that first painting stayed black; now it is repeated until it has drawn
+ put('u||!r){for(let p=0;p<6;p++)h(p);r=true;return}','u||!r){const was=n.info.render.drawCalls;for(let p=0;p<6;p++)h(p);r=n.info.render.drawCalls!==was;return}')
  put('D.lessThan(42)','D.lessThan(globalThis.shafts14?80:42)')
  put('for(let i=1;i<=7;i++){const k=i/7,q=p.add(b)','for(let i=1,N=globalThis.shafts14?14:7;i<=N;i++){const k=i/N,q=p.add(b)')
  put('T.smoothstep(26,42,D)','T.smoothstep(globalThis.shafts14?50:26,globalThis.shafts14?80:42,D)')

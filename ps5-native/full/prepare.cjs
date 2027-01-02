@@ -6,7 +6,7 @@ let src=source
 if(cache){
  const start=src.indexOf('let h=Lht(n);Hht(n);'),stop=src.indexOf(end,start)
  if(start<0||stop<0)throw Error('network code mismatch')
- src=src.slice(0,start)+'let u=cityIslands56(s,c),d=restoreNet(u,nD,Yw,jw);'+src.slice(stop+end.length)
+ src=src.slice(0,start)+'let u=cityIslands56(s,c),d=restoreNet(u,nD,Yw,jw,l$);'+src.slice(stop+end.length)
  src=src.replace('mD("world/network.bin")','null')
 }else src=src.replace(end,end+'cacheNet(d,u);')
 for(const [marker,table] of [

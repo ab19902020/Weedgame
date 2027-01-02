@@ -6,7 +6,7 @@ struct Canvas;struct Ramp;
 extern "C"{
 int16_t*ui_vorbis(const uint8_t*,size_t,uint32_t*frames,uint32_t*channels,uint32_t*rate);void ui_vorbis_free(int16_t*,size_t);
  uint8_t*ui_image(const uint8_t*,size_t,uint32_t*w,uint32_t*h);
- void ui_free(uint8_t*,size_t);
+ void ui_free(uint8_t*,size_t);uint8_t*ui_png(const uint8_t*,uint32_t w,uint32_t h,size_t*);
  void ui_font(const char*,size_t,double weight,bool italic,const uint8_t*,size_t);
  Canvas*cv_new(uint32_t,uint32_t);void cv_free(Canvas*);
  void cv_op(Canvas*,uint32_t,const double*,size_t);
