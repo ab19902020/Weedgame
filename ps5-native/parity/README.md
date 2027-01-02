@@ -1,6 +1,6 @@
 # Run the County • PS5 WGPU Preview 12
 
-The current work is the [full port, Preview 13](../full/README.md). This page covers the earlier native previews.
+The current work is the [full port, Preview 14](../full/README.md). This page covers the earlier native previews.
 
 Partial port from 1.9.20 dev-87. This is a separate native title, PPSA99198. Test 01 remains PPSA99187. Use your working folder-title workflow. Check that the new ID is unused. Keep assets and sce_module next to eboot.bin. The title reads assets from /app0/assets and the runtime attempts to log to /download0/rtc-wgpu12.log. It keeps its own progress file and never reads or changes an Android save.
 

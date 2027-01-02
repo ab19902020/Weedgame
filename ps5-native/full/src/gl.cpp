@@ -222,6 +222,29 @@ F(Place){for(int k=0;k<4;k++){double d=0;JS_ToFloat64(c,&d,a[k]);place[k]=d;}U;}
 F(Resize){int w=screenW=std::max(1,i(0)),h=screenH=std::max(1,i(1));put([w,h]{shownW=w;shownH=h;glBindTexture(GL_TEXTURE_2D,screenTex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glBindTexture(GL_TEXTURE_2D,0);
  glBindRenderbuffer(GL_RENDERBUFFER,screenDepth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,w,h);glBindRenderbuffer(GL_RENDERBUFFER,0);
  glBindFramebuffer(GL_FRAMEBUFFER,screenFbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,screenTex,0);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,screenDepth);});readFb=drawFb=screenFbo;U;}
+// A second owner of the same context for a while: lend(true) puts everything the first one had set aside and gives the state a new context starts with,
+// lend(false) puts it all back. Objects are told apart by their names, so they need no care.
+struct Aside{struct U2{GLint t[4],s;}u[32];GLint prog,vao,unit,rd,dr,vp[4],sc[4],bs[6],df,cf,ff,ab,ub,org,dep;GLboolean mask[4],dm;float cc[4],cd,rg[2],po[2];bool on[9];};
+static Aside aside;static bool lentFlip,lentPre;static int lentA,lentR,lentS,lentP;static GLuint lentVao,lentRd,lentDr,lentIdx;
+static const GLenum lentCaps[]={GL_BLEND,GL_DEPTH_TEST,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST,GL_RASTERIZER_DISCARD,GL_POLYGON_OFFSET_FILL,GL_SAMPLE_ALPHA_TO_COVERAGE,GL_SAMPLE_COVERAGE},
+ lentT[]={GL_TEXTURE_2D,GL_TEXTURE_3D,GL_TEXTURE_2D_ARRAY,GL_TEXTURE_CUBE_MAP},lentQ[]={GL_TEXTURE_BINDING_2D,GL_TEXTURE_BINDING_3D,GL_TEXTURE_BINDING_2D_ARRAY,GL_TEXTURE_BINDING_CUBE_MAP};
+F(Lend){static bool lent;bool on=JS_ToBool(c,a[0])>0;if(on==lent)U;lent=on;
+ if(on){lentFlip=flipY;lentPre=premul;lentA=align;lentR=rowLength;lentS=skipRows;lentP=skipPixels;lentVao=vaoNow;lentIdx=indexBefore;lentRd=readFb;lentDr=drawFb;flipY=premul=false;align=4;rowLength=skipRows=skipPixels=0;vaoNow=0;indexBefore=0;readFb=drawFb=screenFbo;}
+ else{flipY=lentFlip;premul=lentPre;align=lentA;rowLength=lentR;skipRows=lentS;skipPixels=lentP;vaoNow=lentVao;indexBefore=lentIdx;readFb=lentRd;drawFb=lentDr;}
+ put([on]{auto&A=aside;
+  if(on){glGetIntegerv(GL_CURRENT_PROGRAM,&A.prog);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&A.vao);glGetIntegerv(GL_ACTIVE_TEXTURE,&A.unit);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&A.rd);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&A.dr);glGetIntegerv(GL_VIEWPORT,A.vp);glGetIntegerv(GL_SCISSOR_BOX,A.sc);
+   static const GLenum bn[]={GL_BLEND_SRC_RGB,GL_BLEND_DST_RGB,GL_BLEND_SRC_ALPHA,GL_BLEND_DST_ALPHA,GL_BLEND_EQUATION_RGB,GL_BLEND_EQUATION_ALPHA};for(int k=0;k<6;k++)glGetIntegerv(bn[k],A.bs+k);
+   glGetIntegerv(GL_DEPTH_FUNC,&A.df);glGetIntegerv(GL_CULL_FACE_MODE,&A.cf);glGetIntegerv(GL_FRONT_FACE,&A.ff);glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&A.ab);glGetIntegerv(GL_UNIFORM_BUFFER_BINDING,&A.ub);glGetIntegerv(GL_CLIP_ORIGIN,&A.org);glGetIntegerv(GL_CLIP_DEPTH_MODE,&A.dep);
+   glGetBooleanv(GL_COLOR_WRITEMASK,A.mask);glGetBooleanv(GL_DEPTH_WRITEMASK,&A.dm);glGetFloatv(GL_COLOR_CLEAR_VALUE,A.cc);glGetFloatv(GL_DEPTH_CLEAR_VALUE,&A.cd);glGetFloatv(GL_DEPTH_RANGE,A.rg);glGetFloatv(GL_POLYGON_OFFSET_FACTOR,A.po);glGetFloatv(GL_POLYGON_OFFSET_UNITS,A.po+1);
+   for(int k=0;k<9;k++)A.on[k]=glIsEnabled(lentCaps[k]),glDisable(lentCaps[k]);
+   for(int k=0;k<32;k++){glActiveTexture(GL_TEXTURE0+k);for(int j=0;j<4;j++)glGetIntegerv(lentQ[j],A.u[k].t+j),glBindTexture(lentT[j],0);glGetIntegerv(GL_SAMPLER_BINDING,&A.u[k].s);glBindSampler(k,0);}
+   glActiveTexture(GL_TEXTURE0);glUseProgram(0);glBindVertexArray(emptyVao);glBindFramebuffer(GL_FRAMEBUFFER,screenFbo);glBindBuffer(GL_ARRAY_BUFFER,0);glBlendEquation(GL_FUNC_ADD);glBlendFunc(GL_ONE,GL_ZERO);glDepthFunc(GL_LESS);glCullFace(GL_BACK);glFrontFace(GL_CCW);glClipControl(GL_LOWER_LEFT,GL_NEGATIVE_ONE_TO_ONE);
+   glColorMask(1,1,1,1);glDepthMask(1);glClearColor(0,0,0,0);glClearDepth(1);glDepthRange(0,1);glPolygonOffset(0,0);return;}
+  for(int k=0;k<32;k++){glActiveTexture(GL_TEXTURE0+k);for(int j=0;j<4;j++)glBindTexture(lentT[j],A.u[k].t[j]);glBindSampler(k,A.u[k].s);}
+  for(int k=0;k<9;k++)A.on[k]?glEnable(lentCaps[k]):glDisable(lentCaps[k]);
+  glActiveTexture(A.unit);glUseProgram(A.prog);glBindVertexArray(A.vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,A.rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,A.dr);glBindBuffer(GL_ARRAY_BUFFER,A.ab);glBindBuffer(GL_UNIFORM_BUFFER,A.ub);glBlendEquationSeparate(A.bs[4],A.bs[5]);glBlendFuncSeparate(A.bs[0],A.bs[1],A.bs[2],A.bs[3]);
+  glDepthFunc(A.df);glCullFace(A.cf);glFrontFace(A.ff);glClipControl(A.org,A.dep);glColorMask(A.mask[0],A.mask[1],A.mask[2],A.mask[3]);glDepthMask(A.dm);glClearColor(A.cc[0],A.cc[1],A.cc[2],A.cc[3]);glClearDepth(A.cd);glDepthRange(A.rg[0],A.rg[1]);glPolygonOffset(A.po[0],A.po[1]);
+  glViewport(A.vp[0],A.vp[1],A.vp[2],A.vp[3]);glScissor(A.sc[0],A.sc[1],A.sc[2],A.sc[3]);});U;}
 #undef i
 #undef d
 #undef o
@@ -250,7 +273,7 @@ void glInstall(JSContext*c,JSValue global){
  auto g=JS_NewObject(c);
  for(auto&e:table)JS_SetPropertyStr(c,g,e.js,JS_NewCFunction(c,e.f,e.js,0));
  for(auto&e:constants)JS_SetPropertyStr(c,g,e.n,JS_NewUint32(c,e.v));
- JS_SetPropertyStr(c,g,"nextPicture",JS_NewCFunction(c,f_NextPicture,"nextPicture",2));JS_SetPropertyStr(c,global,"nativeGL",g);
+ JS_SetPropertyStr(c,g,"_lend",JS_NewCFunction(c,f_Lend,"_lend",1));JS_SetPropertyStr(c,g,"nextPicture",JS_NewCFunction(c,f_NextPicture,"nextPicture",2));JS_SetPropertyStr(c,global,"nativeGL",g);
  ask([]{glGenVertexArrays(1,&emptyVao);glBindVertexArray(emptyVao);glGenFramebuffers(1,&screenFbo);glGenTextures(1,&screenTex);glGenRenderbuffers(1,&screenDepth);});
  JSValue size[2]={JS_NewInt32(c,screenW),JS_NewInt32(c,screenH)};f_Resize(c,global,2,size);
  // Rules that WebGL has switched on for good

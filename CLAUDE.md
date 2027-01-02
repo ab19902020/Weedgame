@@ -1,6 +1,10 @@
 # Run the County · PS5 continuation
 
-## Current checkpoint • Preview 13, the full port
+## Current checkpoint • Preview 14, the full port
+
+PPSA99200, in [ps5-native/full](ps5-native/full/README.md). Run `python3 ps5-native/assemble14.py /tmp/rtc14` from the branch root. Adds the DualSense, 4K and 120 Hz output, in-between pictures, built house fronts and better light to Preview 13. Nothing has run on a PS5 yet.
+
+## Earlier checkpoint • Preview 13
 
 Previews 1 to 12 rewrote parts of the game natively. From Preview 13 the console runs the game's own dev-87 script, in [ps5-native/full](ps5-native/full/README.md). Continue there. Run `python3 ps5-native/assemble13.py /tmp/rtc13` from the branch root for PPSA99199. Nothing has run on a PS5 yet.
 

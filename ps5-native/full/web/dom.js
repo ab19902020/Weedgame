@@ -42,6 +42,7 @@ G.frame=t=>{
  if(!(++turn%15))T.checkSizes()
  T.animate(t);T.flush() // a canvas must be on the page before its picture goes there
  if(other&&turn%10===1&&G.nativeGL.canvas){const r=G.nativeGL.canvas.getBoundingClientRect();if(r.width)G.nativeGL._place(r.left/innerWidth,r.top/innerHeight,r.width/innerWidth,r.height/innerHeight)}
+ if(lent&&turn%5===1){const c=lent.canvas,r=c.getBoundingClientRect();if(!c._live&&turn%10===1)lent._end();else if(r.width)lent._place(r.left/innerWidth,r.top/innerHeight,r.width/innerWidth,r.height/innerHeight)}
  for(const c of T.shown){if(!c._live)T.shown.delete(c);else if(c._ctx)pageShow(c._id,c._ctx._cv)}
  T.flush();if(framed)pageFrame()
 }
@@ -55,7 +56,7 @@ G.HTMLCanvasElement=T.kinds.canvas=class extends T.HTMLElement{
  _sync(){if(this._seen)return;this._seen=true;const w=this._a.get('width'),h=this._a.get('height');if(w)this._w=parseInt(w);if(h)this._h=parseInt(h)}
  get width(){this._sync();return this._w}set width(v){this._sync();v=Math.max(0,v|0);if(v===this._w){this._ctx?._reset();return}this._set('width',String(v))}
  get height(){this._sync();return this._h}set height(v){this._sync();v=Math.max(0,v|0);if(v===this._h){this._ctx?._reset();return}this._set('height',String(v))}
- getContext(t){this._sync();if(t==='webgl2')return framed||G.nativeGL.canvas&&G.nativeGL.canvas!==this&&G.nativeGL.canvas._live?null:webgl(this);return t==='2d'?this._ctx||=new CanvasRenderingContext2D(this):null}
+ getContext(t){this._sync();if(t==='webgl2')return framed?null:G.nativeGL.canvas&&G.nativeGL.canvas!==this&&G.nativeGL.canvas._live?second(this):webgl(this);return t==='2d'?this._ctx||=new CanvasRenderingContext2D(this):null}
  toDataURL(type='image/png'){const p=pixels(this);return 'data:image/png;base64,'+b64(new Uint8Array(encodePNG(p.data,p.width,p.height)))}
  toBlob(f){const p=pixels(this);f(new Blob([encodePNG(p.data,p.width,p.height)],{type:'image/png'}))}
  captureStream(){return null}
@@ -79,6 +80,17 @@ G.createImageBitmap=async(b,...a)=>{
  const o=a.length>1?a[4]:a[0];let p=b instanceof Blob?await picture(URL.createObjectURL(b)):{...pixels(b)}
  if(o?.imageOrientation==='flipY'){const r=p.width*4,d=new Uint8Array(p.data.length);for(let y=0;y<p.height;y++)d.set(p.data.subarray(y*r,y*r+r),(p.height-1-y)*r);p={...p,data:d}}
  return new ImageBitmap(p)
+}
+// The racer and the football on the home console draw their own picture in three dimensions. The world stands still meanwhile, so they borrow its context, and
+// their picture goes where their canvas lies: under the page, which is made clear in that place
+let lent=null
+function second(canvas){
+ if(lent)return lent.canvas===canvas?lent:null
+ const main=G.nativeGL,own=main.canvas,css=doc.createElement('style'),g=lent=Object.create(main);css.textContent='#stack72,#stack72 .tv72,#stack72 .gl72{background:none!important;box-shadow:none!important}body>*:not(#stack72):not(canvas){visibility:hidden!important}'
+ doc.head.append(css);main._lend(true);g.canvas=canvas;g._resize=(w,h)=>main._resize(w,h)
+ g._end=()=>{if(lent!==g)return;lent=null;css.remove();main._lend(false);main._resize(own.width||1920,own.height||1080);main._place(0,0,1,1)}
+ g.getExtension=k=>k==='WEBGL_lose_context'?{loseContext:g._end}:main.getExtension(k)
+ g._resize(canvas.width,canvas.height);return canvas._gl=g
 }
 function webgl(canvas){
  if(canvas._gl)return canvas._gl
