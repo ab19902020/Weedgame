@@ -85,13 +85,13 @@ static JSValue basic(JSContext*ctx,JSValueConst,int argc,JSValueConst*a,int op){
  auto d=load(s,&n);JS_FreeCString(ctx,s);if(!d)return JS_NULL;if(op==READ)return JS_NewArrayBuffer(ctx,d,n,freeBytes,nullptr,false);auto r=JS_NewStringLen(ctx,(char*)d,n);free(d);return r;
 }
 #ifdef HOST
-// CPROF=<seconds> samples the main thread's own place every millisecond from then on, for cprof.py
+// CPROF=<seconds> samples the main thread's own place every millisecond from then on, for cprof.py. With CPROFW=1 the worker threads' instead
 #include <signal.h>
 #include <sys/syscall.h>
 #include <ucontext.h>
 static uintptr_t spots[400000];static volatile int spotCount;static volatile double spotFrom;
 static void spot(int,siginfo_t*,void*u){timespec n;clock_gettime(CLOCK_MONOTONIC,&n);if(n.tv_sec<spotFrom||spotCount>=400000)return;spots[spotCount]=((ucontext_t*)u)->uc_mcontext.gregs[REG_RIP];spotCount=spotCount+1;}
-static void spotStart(){if(!getenv("CPROF"))return;timespec n;clock_gettime(CLOCK_MONOTONIC,&n);spotFrom=n.tv_sec+atof(getenv("CPROF"));struct sigaction a{};a.sa_sigaction=spot;a.sa_flags=SA_SIGINFO|SA_RESTART;sigaction(SIGPROF,&a,nullptr);
+static void spotStart(bool worker){if(!getenv("CPROF")||worker!=!!getenv("CPROFW"))return;timespec n;clock_gettime(CLOCK_MONOTONIC,&n);spotFrom=n.tv_sec+atof(getenv("CPROF"));struct sigaction a{};a.sa_sigaction=spot;a.sa_flags=SA_SIGINFO|SA_RESTART;sigaction(SIGPROF,&a,nullptr);
  sigevent e{};e.sigev_notify=SIGEV_THREAD_ID;e.sigev_signo=SIGPROF;e._sigev_un._tid=syscall(SYS_gettid);timer_t t;timer_create(CLOCK_THREAD_CPUTIME_ID,&e,&t);itimerspec w{{0,1000000},{0,1000000}};timer_settime(t,0,&w,nullptr);}
 extern "C" char __executable_start;
 static void spotEnd(){if(!getenv("CPROF"))return;int n=spotCount;spotFrom=1e18;auto f=fopen("cprof.txt","w");for(int i=0;i<n;i++)fprintf(f,"%lx\n",(unsigned long)(spots[i]-(uintptr_t)&__executable_start));fclose(f);}
@@ -111,7 +111,7 @@ static char*moduleName(JSContext*c,const char*base,const char*name,void*){std::s
  return js_strdup(c,r.c_str());}
 static JSValue moduleRead(JSContext*c,const char*f){size_t n;auto b=load(f,&n);if(!b)return JS_ThrowReferenceError(c,"could not load module '%s'",f);
  // The character maker offers a photo from a phone here, which a console cannot take
- if(!strcmp(f,"www/maker/maker.js")){static const char photo[]=", or use a photo of yourself";if(auto at=(char*)memmem(b,n,photo,sizeof photo-1))memset(at,' ',sizeof photo-1);}
+ if(!strcmp(f,"www/maker/maker.js")){static const char photo[]=", or use a photo of yourself";auto end=(char*)b+n,at=std::search((char*)b,end,photo,photo+sizeof photo-1);if(at!=end)memset(at,' ',sizeof photo-1);}
  auto v=JS_Eval(c,(char*)b,n,f,JS_EVAL_TYPE_MODULE|JS_EVAL_FLAG_COMPILE_ONLY);free(b);if(JS_IsException(v))return v;
  if(!strncmp(f,"www/",4)){auto t=JS_GetImportMeta(c,(JSModuleDef*)JS_VALUE_GET_PTR(v));JS_SetPropertyStr(c,t,"url",JS_NewString(c,(std::string(WEB)+(f+4)).c_str()));JS_FreeValue(c,t);}return v;}
 static JSModuleDef*module(JSContext*c,const char*f,void*){auto v=moduleRead(c,f);if(JS_IsException(v))return nullptr;auto m=(JSModuleDef*)JS_VALUE_GET_PTR(v);JS_FreeValue(c,v);return m;}
@@ -134,7 +134,11 @@ static void useCompiled(JSRuntime*r){
  if(getenv("INTERPRET"))return;
 #endif
  if(JS_UseCompiled)JS_UseCompiled(r);}
-static void*workerMain(void*q){working++;auto t=(Thread*)q;auto r=JS_NewRuntime();useCompiled(r);JS_SetMaxStackSize(r,1024*1024);JS_SetMemoryLimit(r,700ull<<20);JS_SetGCThreshold(r,64<<20);auto x=JS_NewContext(r);JS_SetContextOpaque(x,t);
+static void*workerMain(void*q){
+#ifdef HOST
+ spotStart(true);
+#endif
+ working++;auto t=(Thread*)q;auto r=JS_NewRuntime();useCompiled(r);JS_SetMaxStackSize(r,1024*1024);JS_SetMemoryLimit(r,700ull<<20);JS_SetGCThreshold(r,64<<20);auto x=JS_NewContext(r);JS_SetContextOpaque(x,t);
  auto g=JS_GetGlobalObject(x);basics(x,g);uiInstall(x,g);wasmInstall(x,g);JS_SetPropertyStr(x,g,"postMessage",JS_NewCFunction(x,reply,"postMessage",1));
  auto run=[&](const char*b,size_t n,const char*f){auto v=JS_Eval(x,b,n,f,JS_EVAL_TYPE_GLOBAL);if(JS_IsException(v))say(x);JS_FreeValue(x,v);};
  auto jobs=[&]{JSContext*j;int k;while((k=JS_ExecutePendingJob(r,&j))!=0)if(k<0)say(j);};
@@ -227,7 +231,7 @@ static int play(int argc,char**argv){
  rt=JS_NewRuntime();useCompiled(rt);JS_SetMaxStackSize(rt,2048*1024);JS_SetMemoryLimit(rt,2500ull<<20);JS_SetGCThreshold(rt,256<<20);c=JS_NewContext(rt);
 
 #ifdef HOST
- if(getenv("PROF"))JS_SetInterruptHandler(rt,sample,nullptr);if(!restarted)spotStart();
+ if(getenv("PROF"))JS_SetInterruptHandler(rt,sample,nullptr);if(!restarted)spotStart(false);
 #endif
  auto g=JS_GetGlobalObject(c);basics(c,g);
  JS_SetPropertyStr(c,g,"workerStart",JS_NewCFunction(c,workerStart,"workerStart",3));JS_SetPropertyStr(c,g,"workerPost",JS_NewCFunction(c,workerPost,"workerPost",2));JS_SetPropertyStr(c,g,"workerStop",JS_NewCFunction(c,workerStop,"workerStop",1));

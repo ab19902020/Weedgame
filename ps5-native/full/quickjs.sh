@@ -9,5 +9,5 @@ printf '#include "quickjs-internal.h"\nconst AotItem aot_items[1]; const int aot
 [ -z "$COUNT" ] || D=-DAOT_COUNT
 if [ "$HOT" = count ]; then D=-DAOT_COUNT; else node "$here/aot/compile.cjs" "$HOT" opcodes.json . 24; fi
 rm -f "$out"/*.o
-ls quickjs.c libregexp.c libunicode.c cutils.c dtoa.c aot-*.c | xargs -P4 -I{} sh -c 'f=$1; shift; o=-O3; case $f in aot-*[0-9]s.c) o=-Os;; aot-*) o=-O2;; esac; "$@" $o -c $f -o "$0/${f%.c}.o"' "$out" {} "$@" -fwrapv -fno-semantic-interposition -fno-math-errno -ffunction-sections -fdata-sections -w -D_GNU_SOURCE $D -DCONFIG_VERSION="\"$V\""
+ls quickjs.c libregexp.c libunicode.c cutils.c dtoa.c aot-*.c | xargs -P4 -I{} sh -c 'f=$1; shift; o=-O3; case $f in aot-*[0-9]s.c) o="-Os -fno-tree-slp-vectorize";; aot-*) o="-O2 -fno-tree-slp-vectorize";; esac; "$@" $o -c $f -o "$0/${f%.c}.o"' "$out" {} "$@" -fwrapv -fno-semantic-interposition -fno-math-errno -ffunction-sections -fdata-sections -w -D_GNU_SOURCE $D -DCONFIG_VERSION="\"$V\""
 rm -f "$out/libquickjs.a"; ${AR:-ar} rcs "$out/libquickjs.a" "$out"/*.o; cp quickjs.h "$out/"

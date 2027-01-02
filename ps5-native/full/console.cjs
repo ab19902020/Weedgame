@@ -21,6 +21,8 @@ module.exports=src=>{
  put('let slot=key?(/^vol/.test(key)?3:','let slot=key?(key==="dev14"?5:/^vol/.test(key)?3:')
  put("(e.key==='ArrowRight'?1:4))%5;","(e.key==='ArrowRight'?1:5))%6;")
  put('["Next camera",()=>this.cam(G,G.controller,[])]);','["Next camera",()=>this.cam(G,G.controller,[])]);if(mode63()==="dev")X.push(["Developer menu",()=>H.toggleDev(true)]);')
+ // L1 and R1 change the page in every panel with pages, as they already did in the developer menu
+ put('e===r.el("dev")&&(i(fm)||i(Zb))&&r.devMenu.step(i(fm)?-1:1);','e===r.el("dev")&&(i(fm)||i(Zb))&&r.devMenu.step(i(fm)?-1:1);if(e!==r.el("dev")&&(i(fm)||i(Zb))){const bar=[...e.querySelectorAll(".rgTabs,[role=tablist]")].find(b=>b.offsetWidth),all=bar?[...bar.querySelectorAll("button")].filter(b=>b.offsetWidth):[];if(all.length>1){const at=all.findIndex(b=>b.getAttribute("aria-pressed")==="true"||b.getAttribute("aria-selected")==="true"||b.classList.contains("on")),to=all[(at+(i(fm)?-1:1)+all.length)%all.length];to.click();this.focus(to);a.haptics?.tick()}}')
  // Words about phones and browsers in the developer menu. The console always draws through its own WebGL2, so there is no renderer to choose
  put('u("Renderer",[d(()=>t.backend==="WebGPU"?"WebGPU \\u2713 \\xB7 use WebGL2":"WebGL2 \\u2713 \\xB7 try WebGPU",()=>t.backend==="WebGPU"?t.useWebGL():t.retryWebGPU(),"quick-backend","webgpu webgl renderer")]),','')
  put(',d(t.backend==="WebGPU"?"Use WebGL2":"Retry WebGPU",()=>t.backend==="WebGPU"?t.useWebGL():t.retryWebGPU(),"backend","webgpu webgl")]',']')

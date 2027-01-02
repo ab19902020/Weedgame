@@ -23,7 +23,7 @@ if [ ! -s "$work/wasm-ps5/libwasm.a" ]||[ "$work/wasm/gate.inc" -nt "$work/wasm-
  llvm-ar-18 rcs "$work/wasm-ps5/libwasm.a" "$work"/wasm-ps5/*.o
 fi
 cp "$work"/wasm/{*.h,gate.inc} county/code/;cp "$work/wasm-ps5/libwasm.a" county/
-cp "$here"/src/*.{cpp,hpp,h} "$qjs/../qjs/quickjs.h" county/code/
+cp "$here"/src/*.{cpp,hpp,h} "$qjs/quickjs.h" county/code/
 cp "$here/src/compat.c" county/code/missing.c;cp "$here/../parity/compat.c" county/code/
 cp "$work"/sound/opus/include/*.h "$work/sound/minimp3/minimp3.h" "$work/glconst.inc" county/code/
 # The script, the page and the decoders all live in this heap
