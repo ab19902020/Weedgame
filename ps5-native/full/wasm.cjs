@@ -14,7 +14,7 @@ const run=(c,...a)=>require('child_process').execFileSync(c,a,{cwd:out,stdio:'in
 fs.renameSync(out+'/mesh0.wasm',out+'/mesh.wasm');fs.rmSync(out+'/mesh1.wasm')
 let gate='// Made by wasm.cjs\n'
 for(const m of ['rapier','mesh']){
- run('wasm2c',m+'.wasm','-n',m,'--num-outputs','8','-o',m+'.c')
+ run('wasm2c',m+'.wasm','-n',m,'--num-outputs',m==='mesh'?'1':'24','-o',m+'.c')
  const h=fs.readFileSync(out+`/${m}.h`,'utf8'),ex=[],im=[]
  for(const [,name,ret,fn,args] of h.matchAll(/\/\* export: '([^']+)' \*\/\n(\w+\*?) (\w+)\(([^)]*)\);/g))if(ret!=='wasm_rt_memory_t*'&&!ret.endsWith('*'))ex.push([name,fn])
  for(const [,mod,name,ret,fn,args] of h.matchAll(/\/\* import: '([^']+)' '([^']+)' \*\/\n(\w+) (\w+)\(([^)]*)\);/g))im.push([name,ret,fn,args.split(',').slice(1).map(s=>s.trim())])
@@ -25,6 +25,7 @@ for(const m of ['rapier','mesh']){
  gate+=`static const char*const ${m}_ask[]={${im.map(x=>JSON.stringify(x[0])).join(',')||'nullptr'}};\n`
  gate+=`static const Export ${m}_has[]={${ex.map(([n,f])=>`{${JSON.stringify(n)},gate<${f}>}`).join(',\n')}};\n`
  gate+=`static void ${m}_make(Instance*i){auto w=(w2c_${m}*)calloc(1,sizeof(w2c_${m}));i->w=w;i->memory=&w->w2c_memory;${S?`auto s=new ${S}{i};wasm2c_${m}_instantiate(w,s);`:`wasm2c_${m}_instantiate(w);`}}\n`
+gate+=`static void ${m}_end(Instance*i){wasm2c_${m}_free((w2c_${m}*)i->w);free(i->w);}\n`
  console.log(m,ex.length,'exports',im.length,'imports')
 }
 fs.writeFileSync(out+'/gate.inc',gate)

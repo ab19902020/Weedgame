@@ -112,7 +112,13 @@ fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
         Ask::At(x,y,r)=>{t.lay();let mut n=t.doc.element_from_point(x as f32,y as f32);let mut id=0;while let Some(k)=n{if let Some(v)=t.back.get(&k){id=*v;break}if let Some(i)=t.root.iter().position(|r|*r==k){id=i as u32+1;break}n=t.doc.get_node(k).and_then(|n|n.parent)}let _=r.send(id);}
     }}
 }
-pub fn start(css:String,files:String,w:u32,h:u32){let (tell,rx)=channel();if PAGE.set(Mutex::new(Page{tell})).is_ok(){std::thread::Builder::new().name("page".into()).stack_size(8<<20).spawn(move||run(css,files,w,h,rx)).unwrap();}}
+// A second start, after the game has reloaded its page, drops the old page and its threads
+pub fn start(css:String,files:String,w:u32,h:u32){
+    let (tell,rx)=channel();let new=Page{tell};
+    if let Some(p)=PAGE.get(){*p.lock().unwrap()=new;*READY.lock().unwrap()=None}else{let _=PAGE.set(Mutex::new(new));}
+    BUSY.store(false,Release);DRAWING.store(false,Release);
+    std::thread::Builder::new().name("page".into()).stack_size(8<<20).spawn(move||run(css,files,w,h,rx)).unwrap();
+}
 fn tell(a:Ask){if let Some(p)=PAGE.get(){let _=p.lock().unwrap().tell.send(a);}}
 pub fn ops(s:String){tell(Ask::Ops(s))}
 pub fn size(w:u32,h:u32){tell(Ask::Size(w,h))}

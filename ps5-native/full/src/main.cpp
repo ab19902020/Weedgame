@@ -12,6 +12,7 @@
 #include <string>
 #include <algorithm>
 #include <functional>
+#include <atomic>
 #include "host.hpp"
 #include "ui.h"
 #include "pad.hpp"
@@ -62,7 +63,7 @@ static JSValue writeSave(JSContext*c,JSValueConst,int,JSValueConst*a){Write w;au
  pthread_mutex_lock(&saveLock);for(auto i=writes.begin();i!=writes.end();)i=i->name==w.name?writes.erase(i):i+1;writes.push_back(std::move(w));pthread_mutex_unlock(&saveLock);pthread_cond_signal(&saveWake);return JS_UNDEFINED;}
 static JSValue readSave(JSContext*c,JSValueConst,int n,JSValueConst*a);
 // Starts the title again from the beginning
-static std::string again;static bool leaving;
+static std::string again;static bool leaving;static std::atomic<int> working;
 static JSValue restart(JSContext*c,JSValueConst,int n,JSValueConst*a){auto s=JS_ToCString(c,a[0]);again=s?s:"";JS_FreeCString(c,s);leaving=true;return JS_UNDEFINED;}
 static void freeImage(JSRuntime*,void*n,void*p);
 enum{CLOCK,PRINT,READ,TEXT,INFLATE,UTF8,STATS,PICTURE};
@@ -92,7 +93,7 @@ static JSValue pack(JSContext*x,JSValueConst v,Message&m){size_t n;auto p=JS_Wri
 static void say(JSContext*x){auto e=JS_GetException(x);auto s=JS_ToCString(x,e);auto st=JS_GetPropertyStr(x,e,"stack");auto q=JS_ToCString(x,st);printf("worker: %s\n%s\n",s?s:"",q?q:"");JS_FreeCString(x,s);JS_FreeCString(x,q);JS_FreeValue(x,st);JS_FreeValue(x,e);}
 static JSValue reply(JSContext*x,JSValueConst,int,JSValueConst*a){auto t=(Thread*)JS_GetContextOpaque(x);Message m;auto r=pack(x,a[0],m);if(JS_IsException(r))return r;pthread_mutex_lock(&t->m);t->out.push_back(m);pthread_mutex_unlock(&t->m);return r;}
 static void basics(JSContext*x,JSValue g){const char*names[]={"clock","print","readFile","readText","inflate","decodeUTF8","glStats","decodePicture"};for(int i=0;i<8;i++)JS_SetPropertyStr(x,g,names[i],JS_NewCFunctionMagic(x,basic,names[i],1,JS_CFUNC_generic_magic,i));}
-static void*workerMain(void*q){auto t=(Thread*)q;auto r=JS_NewRuntime();JS_SetMaxStackSize(r,1024*1024);JS_SetMemoryLimit(r,700ull<<20);JS_SetGCThreshold(r,64<<20);auto x=JS_NewContext(r);JS_SetContextOpaque(x,t);
+static void*workerMain(void*q){working++;auto t=(Thread*)q;auto r=JS_NewRuntime();JS_SetMaxStackSize(r,1024*1024);JS_SetMemoryLimit(r,700ull<<20);JS_SetGCThreshold(r,64<<20);auto x=JS_NewContext(r);JS_SetContextOpaque(x,t);
  auto g=JS_GetGlobalObject(x);basics(x,g);uiInstall(x,g);wasmInstall(x,g);JS_SetPropertyStr(x,g,"postMessage",JS_NewCFunction(x,reply,"postMessage",1));
  auto run=[&](const char*b,size_t n,const char*f){auto v=JS_Eval(x,b,n,f,JS_EVAL_TYPE_GLOBAL);if(JS_IsException(v))say(x);JS_FreeValue(x,v);};
  auto jobs=[&]{JSContext*j;int k;while((k=JS_ExecutePendingJob(r,&j))!=0)if(k<0)say(j);};
@@ -102,7 +103,7 @@ static void*workerMain(void*q){auto t=(Thread*)q;auto r=JS_NewRuntime();JS_SetMa
  for(;;){pthread_mutex_lock(&t->m);while(t->in.empty()&&!t->stop){timespec w;clock_gettime(CLOCK_REALTIME,&w);w.tv_nsec+=20000000;if(w.tv_nsec>=1000000000)w.tv_sec++,w.tv_nsec-=1000000000;if(pthread_cond_timedwait(&t->cv,&t->m,&w))break;}bool stop=t->stop;Message m{};if(!t->in.empty())m=t->in.front(),t->in.pop_front();pthread_mutex_unlock(&t->m);if(stop)break;
   if(m.p){auto v=JS_ReadObject(x,m.p,m.n,JS_READ_OBJ_REFERENCE);free(m.p);if(JS_IsException(v))say(x);else{auto f=JS_GetPropertyStr(x,g,"onmessage");auto e=JS_NewObject(x);JS_SetPropertyStr(x,e,"data",v);auto z=JS_IsFunction(x,f)?JS_Call(x,f,g,1,&e):JS_UNDEFINED;if(JS_IsException(z))say(x);JS_FreeValue(x,z);JS_FreeValue(x,e);JS_FreeValue(x,f);}}
   run("tickTimers()",12,"host");jobs();}
- JS_FreeValue(x,g);JS_FreeContext(x);JS_FreeRuntime(r);for(auto&m:t->in)free(m.p);for(auto&m:t->out)free(m.p);delete t;return nullptr;}
+ JS_FreeValue(x,g);wasmRelease(x);JS_FreeContext(x);JS_FreeRuntime(r);wasmEnd();for(auto&m:t->in)free(m.p);for(auto&m:t->out)free(m.p);delete t;working--;return nullptr;}
 static JSValue workerStart(JSContext*c,JSValueConst,int,JSValueConst*a){static int ids;auto t=new Thread;t->id=++ids;auto s=JS_ToCString(c,a[0]);t->file=s;JS_FreeCString(c,s);s=JS_ToCString(c,a[1]);t->code=s;JS_FreeCString(c,s);threads.push_back(t);pthread_attr_t k;pthread_attr_init(&k);pthread_attr_setstacksize(&k,4<<20);pthread_t h;int e=pthread_create(&h,&k,workerMain,t);if(e)printf("worker thread %d\n",e);else pthread_detach(h);return JS_NewInt32(c,t->id);}
 static Thread*thread(JSContext*c,JSValueConst v){int id=0;JS_ToInt32(c,&id,v);for(auto t:threads)if(t->id==id)return t;return nullptr;}
 static JSValue workerPost(JSContext*c,JSValueConst,int,JSValueConst*a){auto t=thread(c,a[0]);if(!t)return JS_UNDEFINED;Message m;auto r=pack(c,a[1],m);if(JS_IsException(r))return r;pthread_mutex_lock(&t->m);t->in.push_back(m);pthread_mutex_unlock(&t->m);pthread_cond_signal(&t->cv);return r;}
@@ -142,22 +143,21 @@ static void startGL(){
 #endif
  printf("GL %s, %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
 }
-// Runs this program again, which is the cleanest way to load the page anew
-static void again_(char**argv,int seconds){printf("restart %s\n",again.c_str());
-#ifdef HOST
- auto t=std::to_string(seconds);execl("/proc/self/exe",argv[0],again.c_str(),t.c_str(),"again",nullptr);exit(3);
-#else
- const char*a[]={again.c_str(),"600000","again",nullptr};sceSystemServiceLoadExec("/app0/eboot.bin",a);for(;;)sleep(1);
-#endif
-}
 #ifdef HOST
 static GLuint tv,tvTex;static void television(){if(!tv){glGenFramebuffers(1,&tv);GLint r,t;glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&r);glGetIntegerv(GL_TEXTURE_BINDING_2D,&t);glGenTextures(1,&tvTex);glBindTexture(GL_TEXTURE_2D,tvTex);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,1920,1080);glBindFramebuffer(GL_READ_FRAMEBUFFER,tv);glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tvTex,0);glBindFramebuffer(GL_READ_FRAMEBUFFER,r);glBindTexture(GL_TEXTURE_2D,t);}glPresent(tv,1920,1080);}
 static void shot(const char*f){int w=1920,h=1080;auto fb=tv;glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);std::vector<uint8_t> p(w*h*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadBuffer(GL_COLOR_ATTACHMENT0);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,p.data());glPixelStorei(GL_PACK_ALIGNMENT,4);auto o=fopen(f,"wb");fprintf(o,"P6\n%d %d\n255\n",w,h);for(int y=h-1;y>=0;y--)fwrite(&p[y*w*3],1,w*3,o);fclose(o);printf("picture %s\n",f);}
 #else
 static void television(){glPresent(0,1920,1080);if(!eglSwapBuffers(eglD,eglS)){printf("present %x\n",eglGetError());exit(6);}}
 #endif
+// When the page is left: every thread puts down what it does for this script engine, then the engine goes as a whole
+static void endPage(JSValue game){
+ soundReset();for(auto t:threads){pthread_mutex_lock(&t->m);t->stop=true;pthread_mutex_unlock(&t->m);pthread_cond_signal(&t->cv);}threads.clear();while(working)usleep(2000);
+ while(pending){Job*j=nullptr;pthread_mutex_lock(&lock);if(!ready.empty()){j=ready.front();ready.pop_front();}pthread_mutex_unlock(&lock);if(!j){usleep(1000);continue;}pending--;if(j->out){if(j->image)ui_free(j->out,j->size);else free(j->out);}JS_FreeValue(c,j->done);delete j;}
+ saved();JS_FreeValue(c,game);wasmRelease(c);JS_FreeContext(c);JS_FreeRuntime(rt);wasmEnd();glReset();c=nullptr;rt=nullptr;}
 static int play(int argc,char**argv){
- setvbuf(stdout,nullptr,_IONBF,0);double born=clockms();startGL();
+ setvbuf(stdout,nullptr,_IONBF,0);startGL();soundStart();for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
+ std::string query=argc>1?argv[1]:"";bool restarted=false;const double t0=clockms();double next=5000;int shots=0;std::vector<double> ft;
+ for(;;restarted=true){double born=clockms();leaving=false;
  rt=JS_NewRuntime();JS_SetMaxStackSize(rt,2048*1024);JS_SetMemoryLimit(rt,2500ull<<20);JS_SetGCThreshold(rt,256<<20);c=JS_NewContext(rt);
 
 #ifdef HOST
@@ -167,9 +167,9 @@ static int play(int argc,char**argv){
  JS_SetPropertyStr(c,g,"workerStart",JS_NewCFunction(c,workerStart,"workerStart",2));JS_SetPropertyStr(c,g,"workerPost",JS_NewCFunction(c,workerPost,"workerPost",2));JS_SetPropertyStr(c,g,"workerStop",JS_NewCFunction(c,workerStop,"workerStop",1));
  JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));JS_SetPropertyStr(c,g,"decodeSound",JS_NewCFunctionMagic(c,async,"decodeSound",2,JS_CFUNC_generic_magic,2));
  JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
- glInstall(c,g);uiInstall(c,g);soundInstall(c,g);wasmInstall(c,g);soundStart();JS_SetModuleLoaderFunc(rt,nullptr,module,nullptr);JS_FreeValue(c,g);for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
+ glInstall(c,g);uiInstall(c,g);soundInstall(c,g);wasmInstall(c,g);JS_SetModuleLoaderFunc(rt,nullptr,module,nullptr);JS_FreeValue(c,g);
  finish(eval("globalThis.window=globalThis;globalThis.self=globalThis;"));
- if(argc>1)finish(eval((std::string("globalThis.queryString='")+argv[1]+"';globalThis.restarted="+(argc>3?"true":"false")).c_str()));
+ finish(eval(("globalThis.queryString='"+query+"';globalThis.restarted="+(restarted?"true":"false")).c_str()));
  if(!finish(script("web.js")))return 2;
 #ifdef HOST
  if(getenv("TEST")){finish(script(getenv("TEST")));for(double t=clockms();clockms()-t<1000*atof(argv[2]);usleep(5000)){jobs();deliver();finish(eval("tickTimers();frame(clock())"));}_exit(0);}
@@ -181,22 +181,27 @@ static int play(int argc,char**argv){
 #else
  const int seconds=2000000;
 #endif
- std::vector<double> ft;double slow=0;int late=0;double t0=clockms(),next=5000;int shots=0;
+ double slow=0;int late=0;
  for(int i=0;clockms()-t0<seconds*1000.;i++){
   if(JS_PromiseState(c,game)==JS_PROMISE_REJECTED){report(JS_PromiseResult(c,game));return 2;}
-  double a=clockms();pads(c,clockms()-t0);if(leaving){saved();again_(argv,seconds);}deliver();hear();finish(eval("tickTimers()"));jobs();double b=clockms();finish(eval("frame(clock())"));jobs();page_frame(clockms());television();double d=clockms();if(ft.size()<100000)ft.push_back(d-b);slow=std::max(slow,d-a);late+=d-a>50;
+  double a=clockms();pads(c,clockms()-t0);if(leaving)break;deliver();hear();finish(eval("tickTimers()"));jobs();double b=clockms();finish(eval("frame(clock())"));jobs();page_frame(clockms());television();double d=clockms();if(ft.size()<100000)ft.push_back(d-b);slow=std::max(slow,d-a);late+=d-a>50;
   if(clockms()-t0>next){next+=5000;printf("%4.0fs frame %d timers %.0f ms, frame %.0f ms, %d files waiting\n",(clockms()-t0)/1000,i,b-a,d-b,pending);printf("   longest frame %.0f ms, %d over 50 ms\n",slow,late);slow=late=0;finish(eval("status?.()"));
 #ifdef HOST
  char f[40];snprintf(f,40,"shot%d.ppm",shots++%4);shot(f);
 #endif
  }
  }
+ if(leaving){printf("starting again with %s\n",again.c_str());endPage(game);query=again;
+#ifdef HOST
+  tv=0;
+#endif
+  continue;}
  size_t k=std::min<size_t>(ft.size(),100);std::sort(ft.end()-k,ft.end());printf("last %zu frames median %.1f ms\n",k,*(ft.end()-k/2-1));
 
 #ifdef HOST
  profile();
 #endif
- JSMemoryUsage mu;JS_ComputeMemoryUsage(rt,&mu);printf("heap %.0f MB\n",mu.malloc_size/1e6);fflush(stdout);_exit(0);
+ JSMemoryUsage mu;JS_ComputeMemoryUsage(rt,&mu);printf("heap %.0f MB\n",mu.malloc_size/1e6);fflush(stdout);_exit(0);}
 }
 #ifdef HOST
 int main(int argc,char**argv){return play(argc,argv);}

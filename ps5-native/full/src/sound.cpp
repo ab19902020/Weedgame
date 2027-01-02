@@ -214,3 +214,5 @@ void soundInstall(JSContext*c,JSValue g){auto r=JS_GetRuntime(c);JS_NewClassID(&
 #define P(f) JS_SetPropertyStr(c,g,#f,JS_NewCFunction(c,f,#f,6));
  P(auContext)P(auRun)P(auTime)P(auNode)P(auLink)P(auUnlink)P(auParam)P(auStart)P(auStop)P(auSet)P(auGet)P(auBuffer)P(auCurve)P(auSample)P(auEnded)P(auId)P(auWave)P(auLoad)P(auMedia)P(auSpent)
 }
+// Silence, and nothing left of the last page's graph
+void soundReset(){Hold h;for(auto&k:nodes)delete k.second;nodes.clear();for(auto x:ctxs)delete x;ctxs.clear();playing.clear();over.clear();}

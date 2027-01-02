@@ -1,6 +1,8 @@
 import './wasm.js'
 import './store.js'
 import {soundTick} from './sound.js'
+// The face maker works from photos with tools the console does not have, so the title does not ask for it first
+localStorage.setItem('county.charPrompt74','1');sessionStorage.setItem('skipPop74','1')
 import * as T from './tree.js'
 import {CanvasRenderingContext2D,source} from './canvas.js'
 const G=globalThis
@@ -10,16 +12,18 @@ for(const k of ['addEventListener','removeEventListener','dispatchEvent'])G[k]=w
 const media=()=>Object.assign(new T.EventTarget(),{matches:false,addListener(){},removeListener(){}})
 const loc=new URL('https://county.local/index.html?'+(G.queryString||''))
 // Leaving the page starts the title again
-const leave=u=>{const q=new URL(u,loc.href);if(q.pathname!=='/index.html'&&q.pathname!=='/')return print('no page '+q.href);win.dispatchEvent(new Event('pagehide'));G.saveNow();restart(q.search.slice(1))}
+const leave=u=>{const q=new URL(u,loc.href);if(q.pathname!=='/index.html'&&q.pathname!=='/'){print('no page '+q.href);return G.GC?.hud?.toast?.('The character maker needs the phone or web version. Here you play as Cal.',5)};win.dispatchEvent(new Event('pagehide'));G.saveNow();restart(q.search.slice(1))}
 Object.assign(loc,{reload:()=>leave(loc.href),assign:leave,replace:leave})
 const href=Object.getOwnPropertyDescriptor(URL.prototype,'href');Object.defineProperty(loc,'href',{get:()=>href.get.call(loc),set:leave})
 Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:1920,innerHeight:1080,devicePixelRatio:1,matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
 Object.defineProperty(G,'navigator',{configurable:true,value:{userAgent:'County Native',hardwareConcurrency:3,language:'en-GB',platform:'PS5',getGamepads:()=>pads,maxTouchPoints:0,onLine:true,vibrate(){return true},clipboard:{writeText:async()=>{},readText:async()=>''}}})
+const later=f=>setTimeout(f,300)
 const pads=[null,null,null,null]
 // Called with the state of a controller: number, buttons in the standard order, sticks and triggers
 G.padInput=(i,on,bits,lx,ly,rx,ry,l2,r2)=>{
  let p=pads[i];if(!on){if(p){pads[i]=null;p.connected=false;win.dispatchEvent(Object.assign(new Event('gamepaddisconnected'),{gamepad:p}))}return}
  const fresh=!p;if(fresh)p=pads[i]={id:'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',index:i,connected:true,mapping:'standard',timestamp:0,axes:[0,0,0,0],buttons:Array.from({length:18},()=>({pressed:false,touched:false,value:0})),vibrationActuator:{type:'dual-rumble',playEffect:async(_,o)=>{padRumble(i,o.strongMagnitude||0,o.weakMagnitude||0,o.duration||0);return 'complete'},reset:async()=>padRumble(i,0,0,0)}}
+ if(p._b!==bits){p._b=bits;if(loc.search.includes('padlog'))later(()=>print('pad '+bits+' on '+(doc.activeElement?.textContent||'').slice(0,40)+' at '+(clock()/1000|0)))}
  const a=p.axes;a[0]=lx;a[1]=ly;a[2]=rx;a[3]=ry
  for(let k=0;k<18;k++){const b=p.buttons[k],v=k===6?l2:k===7?r2:bits>>k&1;b.value=v;b.pressed=b.touched=v>.12}
  p.timestamp=clock();if(fresh)win.dispatchEvent(Object.assign(new Event('gamepadconnected'),{gamepad:p}))
@@ -102,7 +106,7 @@ function webgl(canvas){
  return canvas._gl=g
 }
 G.WebGL2RenderingContext=class{}
-G.status=()=>{const q=auSpent();print('   sound '+q[0].toFixed(1)+'% of a core, longest '+q[1].toFixed(2)+' ms, '+q[2]+' nodes, '+q[3]+' playing');const [d,t,u,b,x]=glStats();print('   GC '+GC?.frame+' tiles '+GC?.tiles?.loaded+' draws '+d+' tris '+t+' upload '+(u/1e6).toFixed(1)+' MB buffers '+b+' textures '+x+' page '+pageSpent().map(v=>(v/1000).toFixed(1)).join('/')+' ms, asked '+(G.boxAsks||0));G.boxAsks=0}
+G.status=()=>{const q=auSpent();print('   sound '+q[0].toFixed(1)+'% of a core, longest '+q[1].toFixed(2)+' ms, '+q[2]+' nodes, '+q[3]+' playing');const [d,t,u,b,x]=glStats();print('   GC '+G.GC?.frame+' tiles '+G.GC?.tiles?.loaded+' draws '+d+' tris '+t+' upload '+(u/1e6).toFixed(1)+' MB buffers '+b+' textures '+x+' page '+pageSpent().map(v=>(v/1000).toFixed(1)).join('/')+' ms, asked '+(G.boxAsks||0));G.boxAsks=0}
 const baked=JSON.parse(G.readText('cache/bake.json')||'{}')
 G.bake=(k,fn)=>{if(k in baked)return baked[k];print('not baked: '+k);return fn()}
 G.restoreNet=(u,Net,Index,Grid)=>{

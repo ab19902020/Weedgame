@@ -244,3 +244,14 @@ void glPresent(unsigned target,int w,int h){
  for(int k=0;k<9;k++)was[k]?glEnable(caps[k]):glDisable(caps[k]);
  glBlendEquationSeparate(bs[4],bs[5]);glBlendFuncSeparate(bs[0],bs[1],bs[2],bs[3]);glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sam);glActiveTexture(unit);glUseProgram(prog);glBindVertexArray(vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dr);glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
 }
+// Leaves the context as it was before the first page: none of the game's objects and the state a new one starts with
+void glReset(){
+ glFinish();glUseProgram(0);glBindVertexArray(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glBindRenderbuffer(GL_RENDERBUFFER,0);glBindTransformFeedback(GL_TRANSFORM_FEEDBACK,0);
+ for(GLenum t:{GL_ARRAY_BUFFER,GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,GL_PIXEL_PACK_BUFFER,GL_PIXEL_UNPACK_BUFFER,GL_UNIFORM_BUFFER,GL_TRANSFORM_FEEDBACK_BUFFER})glBindBuffer(t,0);
+ const GLuint top=1<<17;pageTex=pageProg=pageVao=0;pageW=pageH=0;
+ for(GLuint k=1;k<top;k++){if(glIsTexture(k))glDeleteTextures(1,&k);if(glIsBuffer(k))glDeleteBuffers(1,&k);if(k<1<<15){if(glIsFramebuffer(k))glDeleteFramebuffers(1,&k);if(glIsRenderbuffer(k))glDeleteRenderbuffers(1,&k);if(glIsVertexArray(k))glDeleteVertexArrays(1,&k);if(glIsSampler(k))glDeleteSamplers(1,&k);if(glIsQuery(k))glDeleteQueries(1,&k);if(glIsTransformFeedback(k))glDeleteTransformFeedbacks(1,&k);if(glIsProgram(k))glDeleteProgram(k);else if(glIsShader(k))glDeleteShader(k);}}
+ for(int u=0;u<32;u++){glActiveTexture(GL_TEXTURE0+u);for(GLenum t:{GL_TEXTURE_2D,GL_TEXTURE_3D,GL_TEXTURE_2D_ARRAY,GL_TEXTURE_CUBE_MAP})glBindTexture(t,0);glBindSampler(u,0);}glActiveTexture(GL_TEXTURE0);
+ for(GLenum k:{GL_BLEND,GL_DEPTH_TEST,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST,GL_RASTERIZER_DISCARD,GL_POLYGON_OFFSET_FILL,GL_SAMPLE_ALPHA_TO_COVERAGE,GL_SAMPLE_COVERAGE})glDisable(k);
+ glColorMask(1,1,1,1);glDepthMask(1);glDepthFunc(GL_LESS);glDepthRange(0,1);glClearColor(0,0,0,0);glClearDepth(1);glClearStencil(0);glStencilMask(~0u);glStencilFunc(GL_ALWAYS,0,~0u);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);glBlendFunc(GL_ONE,GL_ZERO);glBlendEquation(GL_FUNC_ADD);glBlendColor(0,0,0,0);glCullFace(GL_BACK);glFrontFace(GL_CCW);glPolygonOffset(0,0);glPixelStorei(GL_UNPACK_ALIGNMENT,4);glPixelStorei(GL_PACK_ALIGNMENT,4);glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);glPixelStorei(GL_UNPACK_IMAGE_HEIGHT,0);glPixelStorei(GL_UNPACK_SKIP_IMAGES,0);
+ flipY=premul=false;align=4;rowLength=skipRows=skipPixels=0;screenW=1920;screenH=1080;glStats={};while(glGetError()){}
+}

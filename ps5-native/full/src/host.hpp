@@ -12,3 +12,4 @@ void uiInstall(JSContext*,JSValue global);
 const char*hostBase();
 double clockms();
 void wasmInstall(JSContext*,JSValue global);
+void wasmRelease(JSContext*);void wasmEnd();void glReset();void soundReset();
