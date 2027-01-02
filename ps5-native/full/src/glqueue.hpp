@@ -14,6 +14,7 @@ void*room(size_t n);                   // space for one command; the thread has 
 void wrote(size_t n);
 void submit();                         // lets the thread start on what was written
 void finish();                         // and waits until it is done
+extern void(*idle)();                 // called on the thread while it waits and between batches
 void presented();                      // called on the thread after each picture
 void pace();                           // the script may be one picture ahead, not more
 void*data(const void*p,size_t n);      // a copy that lives until the next command has run

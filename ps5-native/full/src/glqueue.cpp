@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
+#include <time.h>
 #ifdef HOST
 #include <execinfo.h>
 #include <map>
@@ -21,7 +22,7 @@ Head*volatile current;
 #else
 #define NOTE(h)
 #endif
-long waits;double waited;
+long waits;double waited;void(*idle)()=nullptr;
 static_assert(sizeof(Head)<=16);
 struct Batch{char*p;size_t cap,used;};
 static const size_t NORMAL=256<<10,EARLY=12<<10,MOST=192<<20;
@@ -46,8 +47,8 @@ void finish(){
 void presented(){pthread_mutex_lock(&m);ahead--;pthread_mutex_unlock(&m);pthread_cond_broadcast(&done);}
 void pace(){submit();pthread_mutex_lock(&m);ahead++;while(ahead>1)pthread_cond_wait(&done,&m);pthread_mutex_unlock(&m);}
 static void*loop(void*){
- for(;;){pthread_mutex_lock(&m);while(queue.empty())pthread_cond_wait(&work,&m);static std::vector<Batch> mine;mine.swap(queue);pthread_mutex_unlock(&m);
-  for(auto&b:mine){for(size_t at=0;at<b.used;){auto h=(Head*)(b.p+at);size_t k=h->size;NOTE(h)h->run(b.p+at+16);at+=k;}
+ for(;;){pthread_mutex_lock(&m);while(queue.empty()){if(!idle){pthread_cond_wait(&work,&m);continue;}timespec t;clock_gettime(CLOCK_REALTIME,&t);t.tv_nsec+=1500000;if(t.tv_nsec>=1000000000)t.tv_sec++,t.tv_nsec-=1000000000;if(pthread_cond_timedwait(&work,&m,&t)){pthread_mutex_unlock(&m);idle();pthread_mutex_lock(&m);}}static std::vector<Batch> mine;mine.swap(queue);pthread_mutex_unlock(&m);
+  for(auto&b:mine){if(idle)idle();for(size_t at=0;at<b.used;){auto h=(Head*)(b.p+at);size_t k=h->size;NOTE(h)h->run(b.p+at+16);at+=k;}
    pthread_mutex_lock(&m);taken++;queued-=b.cap;bool keep=b.cap==NORMAL&&spare.size()<64;if(keep)spare.push_back(b);pthread_mutex_unlock(&m);pthread_cond_broadcast(&done);if(!keep)free(b.p);}
   mine.clear();}
  return nullptr;}

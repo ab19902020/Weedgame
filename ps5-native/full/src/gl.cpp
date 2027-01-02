@@ -16,7 +16,7 @@
 #define F(name) static JSValue f_##name(JSContext*c,JSValueConst self,int n,JSValueConst*a)
 static JSClassID objClass;
 static GLuint screenFbo,screenTex,screenDepth,emptyVao;
-static int screenW=1920,screenH=1080;static int shownW,shownH; // as the script and as the graphics thread see them
+static GLuint presentTo;static int screenW=1920,screenH=1080;static int shownW,shownH; // as the script and as the graphics thread see them
 static std::atomic<float> place[4]={0,0,1,1}; // where on the television the canvas lies
 using glq::gl;using glq::put;using glq::ask;using glq::data;
 static bool flipY,premul;
@@ -243,13 +243,14 @@ static const struct{const char*n;unsigned v;} constants[]={
 #include "glconst.inc"
 {"UNPACK_FLIP_Y_WEBGL",0x9240},{"UNPACK_PREMULTIPLY_ALPHA_WEBGL",0x9241},{"UNPACK_COLORSPACE_CONVERSION_WEBGL",0x9243},{"BROWSER_DEFAULT_WEBGL",0x9244},{"CONTEXT_LOST_WEBGL",0x9242},{"MAX_VARYING_VECTORS",GL_MAX_VARYING_VECTORS},
 };
+F(NextPicture);
 void glInstall(JSContext*c,JSValue global){
  auto rt=JS_GetRuntime(c);JSClassDef def{};def.class_name="WebGLObject";JS_NewClassID(&objClass);JS_NewClass(rt,objClass,&def);JS_SetClassProto(c,objClass,JS_NewObject(c));
  JSClassDef s{};s.class_name="WebGLSync";JS_NewClassID(&syncClass);JS_NewClass(rt,syncClass,&s);JS_SetClassProto(c,syncClass,JS_NewObject(c));
  auto g=JS_NewObject(c);
  for(auto&e:table)JS_SetPropertyStr(c,g,e.js,JS_NewCFunction(c,e.f,e.js,0));
  for(auto&e:constants)JS_SetPropertyStr(c,g,e.n,JS_NewUint32(c,e.v));
- JS_SetPropertyStr(c,global,"nativeGL",g);
+ JS_SetPropertyStr(c,g,"nextPicture",JS_NewCFunction(c,f_NextPicture,"nextPicture",2));JS_SetPropertyStr(c,global,"nativeGL",g);
  ask([]{glGenVertexArrays(1,&emptyVao);glBindVertexArray(emptyVao);glGenFramebuffers(1,&screenFbo);glGenTextures(1,&screenTex);glGenRenderbuffers(1,&screenDepth);});
  JSValue size[2]={JS_NewInt32(c,screenW),JS_NewInt32(c,screenH)};f_Resize(c,global,2,size);
  // Rules that WebGL has switched on for good
@@ -265,27 +266,76 @@ static void pageUpload(const uint8_t*p,uint32_t w,uint32_t h,uint32_t from,uint3
  glBindTexture(GL_TEXTURE_2D,pageTex);glTexSubImage2D(GL_TEXTURE_2D,0,0,from,w,to-from,GL_RGBA,GL_UNSIGNED_BYTE,p+(size_t)from*w*4);
  glBindTexture(GL_TEXTURE_2D,was);glPixelStorei(GL_UNPACK_ALIGNMENT,a);glPixelStorei(GL_UNPACK_ROW_LENGTH,r);glPixelStorei(GL_UNPACK_SKIP_ROWS,sr);glPixelStorei(GL_UNPACK_SKIP_PIXELS,sp);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pbo);
 }
-void glPresent(unsigned target,int w,int h){
+// ---- Pictures between two of the game's -------------------------------
+// While the script works on the next picture, the last one is drawn again as it would look a little later: every point is put back in the world by its depth,
+// the camera goes on as it went, and the player (or the car) goes with it. The page over it stays still. It is a guess, good for the few milliseconds it stands.
+struct Look{bool ok=false,held=false;unsigned depth=0;double p[3]{},me[3]{};float m[9]{},proj[6]{},r=1;};
+static Look asked,now_,was_;static double nowAt,step_=33;
+#ifdef HOST
+static const double longest=getenv("BETWEEN")?5000:120;
+#else
+static const double longest=120;
+#endif
+static GLuint midProg,keepProg,keepFbo,keepTex,keepCol,colFbo;static int colW,colH;static const int KW=960,KH=540;
+long betweenCount;
+F(NextPicture){Look l;uint8_t*b;size_t z;if(n<2||JS_IsNull(a[0])||!bytesOf(c,a[1],b,z)||z<25*8){put([]{asked.ok=false;});U;}
+ auto v=(const double*)b;l.depth=O(n,a,0);l.ok=l.depth!=0;for(int k=0;k<9;k++)l.m[k]=(float)v[k];for(int k=0;k<3;k++)l.p[k]=v[9+k],l.me[k]=v[18+k];for(int k=0;k<6;k++)l.proj[k]=(float)v[12+k];l.r=(float)v[21];l.held=v[22]!=0;for(int k=0;k<22;k++)l.ok&=std::isfinite(v[k]);put([l]{asked=l;});U;}
+static GLuint program(const char*fs){
+ auto sh=[](GLenum t,const char*s){auto q=glCreateShader(t);glShaderSource(q,1,&s,0);glCompileShader(q);GLint ok;glGetShaderiv(q,GL_COMPILE_STATUS,&ok);if(!ok){char b[900];glGetShaderInfoLog(q,900,0,b);puts(b);}return q;};
+ auto p=glCreateProgram();glAttachShader(p,sh(GL_VERTEX_SHADER,"#version 410 core\nout vec2 v;void main(){v=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;gl_Position=vec4(v*2.-1.,0,1);}"));glAttachShader(p,sh(GL_FRAGMENT_SHADER,fs));glLinkProgram(p);return p;}
+// The depth of the picture just shown, in metres and a quarter of a 4K picture a side: the game draws over its own soon after
+static void keepDepth(){
+ was_=now_;now_=asked;asked.ok=false;double t=clockms();if(nowAt)step_+=(std::clamp(t-nowAt,4.,longest)-step_)*.3;nowAt=t;
+ if(!keepProg){keepProg=program("#version 410 core\nin vec2 v;out float o;uniform sampler2D t;uniform vec2 k;void main(){float d=texture(t,v).r;o=k.x*k.y/(k.y-d*(k.y-k.x));}");glGenTextures(1,&keepTex);glBindTexture(GL_TEXTURE_2D,keepTex);glTexStorage2D(GL_TEXTURE_2D,1,GL_R32F,KW,KH);for(GLenum q:{GL_TEXTURE_MIN_FILTER,GL_TEXTURE_MAG_FILTER})glTexParameteri(GL_TEXTURE_2D,q,GL_NEAREST);for(GLenum q:{GL_TEXTURE_WRAP_S,GL_TEXTURE_WRAP_T})glTexParameteri(GL_TEXTURE_2D,q,GL_CLAMP_TO_EDGE);glGenFramebuffers(1,&keepFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,keepFbo);glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,keepTex,0);}
+ GLint fb;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&fb);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,keepFbo);glViewport(0,0,KW,KH);glUseProgram(keepProg);glBindVertexArray(emptyVao);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,now_.depth);glUniform2f(glGetUniformLocation(keepProg,"k"),now_.proj[4],now_.proj[5]);glDrawArrays(GL_TRIANGLES,0,3);
+ // and its colours: by the time they are wanted the game may be drawing over them
+ if(!keepCol||colW!=shownW||colH!=shownH){if(keepCol)glDeleteTextures(1,&keepCol);if(!colFbo)glGenFramebuffers(1,&colFbo);colW=shownW;colH=shownH;glGenTextures(1,&keepCol);glBindTexture(GL_TEXTURE_2D,keepCol);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,colW,colH);for(GLenum q:{GL_TEXTURE_MIN_FILTER,GL_TEXTURE_MAG_FILTER})glTexParameteri(GL_TEXTURE_2D,q,GL_LINEAR);for(GLenum q:{GL_TEXTURE_WRAP_S,GL_TEXTURE_WRAP_T})glTexParameteri(GL_TEXTURE_2D,q,GL_CLAMP_TO_EDGE);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,colFbo);glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,keepCol,0);}
+ glBindFramebuffer(GL_DRAW_FRAMEBUFFER,colFbo);glBlitFramebuffer(0,0,colW,colH,0,0,colW,colH,GL_COLOR_BUFFER_BIT,GL_NEAREST);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,presentTo);}
+static void between(double at,int x,int y,int w,int h){
+ if(!midProg)midProg=program(R"(#version 410 core
+in vec2 v;out vec4 o;uniform sampler2D c,z;uniform mat3 M;uniform vec3 T,me,go,up;uniform vec4 P;uniform vec2 R;
+vec2 to(vec2 s){float Z=texture(z,s).r;if(Z<R.y)return s;vec3 p=vec3((s*2.-1.+P.zw)/P.xy,-1.)*Z,d=p-me;
+ float k=(1.-smoothstep(R.x*.75,R.x,length(d)))*smoothstep(-.95,-.8,dot(d,up));
+ p=M*(p+go*k)+T;if(p.z>-.05)return s;return (P.xy*p.xy/-p.z-P.zw)*.5+.5;}
+void main(){vec2 s=v;for(int i=0;i<4;i++)s+=v-to(s);o=vec4(texture(c,clamp(s,0.,1.)).rgb,1);})");
+ // Axes of the camera as columns; the turn from the picture before to this one, done again by the part of the time that has gone
+ const float*A=was_.m,*B=now_.m;float C[9];
+ for(int k=0;k<9;k++)C[k]=B[k]+(B[k]-A[k])*(float)at;auto unit=[](float*q){float l=sqrtf(q[0]*q[0]+q[1]*q[1]+q[2]*q[2]);for(int k=0;k<3;k++)q[k]/=l;};
+ auto dot=[](const float*p,const float*q){return p[0]*q[0]+p[1]*q[1]+p[2]*q[2];};unit(C+6);{float d=dot(C,C+6);for(int k=0;k<3;k++)C[k]-=C[6+k]*d;}unit(C);C[3]=C[7]*C[2]-C[8]*C[1];C[4]=C[8]*C[0]-C[6]*C[2];C[5]=C[6]*C[1]-C[7]*C[0];
+ float M[9],T[3],me[3],go[3],up[3]={B[1],B[4],B[7]},dp[3],dm[3],mv[3];for(int k=0;k<3;k++){dp[k]=-(float)((now_.p[k]-was_.p[k])*at);dm[k]=(float)((now_.me[k]-was_.me[k])*at);mv[k]=(float)(now_.me[k]-now_.p[k]);}
+ for(int q=0;q<3;q++){for(int r=0;r<3;r++)M[q*3+r]=dot(C+r*3,B+q*3);T[q]=dot(C+q*3,dp);me[q]=dot(B+q*3,mv);go[q]=dot(B+q*3,dm);}
+ auto U3=[&](const char*n,const float*f){glUniform3fv(glGetUniformLocation(midProg,n),1,f);};
+ glViewport(x,y,w,h);glUseProgram(midProg);glBindVertexArray(emptyVao);glUniformMatrix3fv(glGetUniformLocation(midProg,"M"),1,GL_FALSE,M);U3("T",T);U3("me",me);U3("go",go);U3("up",up);glUniform4f(glGetUniformLocation(midProg,"P"),now_.proj[0],now_.proj[1],now_.proj[2],now_.proj[3]);glUniform2f(glGetUniformLocation(midProg,"R"),now_.r,now_.held?1.1f:.0f);
+ glUniform1i(glGetUniformLocation(midProg,"z"),1);GLint t1,s1;glActiveTexture(GL_TEXTURE1);glGetIntegerv(GL_TEXTURE_BINDING_2D,&t1);glGetIntegerv(GL_SAMPLER_BINDING,&s1);glBindSampler(1,0);glBindTexture(GL_TEXTURE_2D,keepTex);glActiveTexture(GL_TEXTURE0);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,keepCol);glDrawArrays(GL_TRIANGLES,0,3);
+ glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,t1);glBindSampler(1,s1);glActiveTexture(GL_TEXTURE0);betweenCount++;}
+// How far on between the last picture and the one that is coming, or 0 when there is nothing to guess from: a cut, a menu, a view that stands still, or one that is long overdue
+double glBetween(){if(!now_.ok||!was_.ok||!keepTex)return 0;GLint busy=0;glGetIntegerv(GL_TRANSFORM_FEEDBACK_ACTIVE,&busy);for(GLenum q:{GL_SAMPLES_PASSED,GL_ANY_SAMPLES_PASSED,GL_ANY_SAMPLES_PASSED_CONSERVATIVE,GL_TIME_ELAPSED})if(!busy)glGetQueryiv(q,GL_CURRENT_QUERY,&busy);if(busy)return 0; // in the middle of a count
+ double d=0,e=0;for(int k=0;k<3;k++){d+=(now_.p[k]-was_.p[k])*(now_.p[k]-was_.p[k]);e+=(now_.me[k]-was_.me[k])*(now_.me[k]-was_.me[k]);}
+ float turn=0;for(int k=0;k<9;k++)turn+=now_.m[k]*was_.m[k];if(d>36||e>36||turn<2.7f||memcmp(now_.proj,was_.proj,8)||(d<1e-6&&e<1e-6&&turn>2.999999f))return 0;double at=(clockms()-nowAt)/step_;return at>1.3?0:at;}
+static void show(unsigned target,int w,int h,double at);
+void glPresent(unsigned target,int w,int h){show(target,w,h,0);}
+void glPresentBetween(unsigned target,int w,int h,double at){show(target,w,h,at);}
+static void show(unsigned target,int w,int h,double at){presentTo=target;
  page_take(pageUpload);
  if(!pageProg){
   auto sh=[](GLenum t,const char*s){auto q=glCreateShader(t);glShaderSource(q,1,&s,0);glCompileShader(q);GLint ok;glGetShaderiv(q,GL_COMPILE_STATUS,&ok);if(!ok){char b[500];glGetShaderInfoLog(q,500,0,b);puts(b);}return q;};
   pageProg=glCreateProgram();glAttachShader(pageProg,sh(GL_VERTEX_SHADER,"#version 410 core\nout vec2 v;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;v=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0,1);}"));
   glAttachShader(pageProg,sh(GL_FRAGMENT_SHADER,"#version 410 core\nin vec2 v;out vec4 o;uniform sampler2D t;void main(){o=texture(t,v);}"));glLinkProgram(pageProg);glGenVertexArrays(1,&pageVao);}
- GLint prog,vao,unit,tex,rd,dr,vp[4],sam,bs[6];GLboolean mask[4];
+ GLint prog,vao,unit,tex,rd,dr,vp[4],sam,bs[6];GLboolean mask[4];float cc[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,cc);
  static const GLenum caps[]={GL_BLEND,GL_DEPTH_TEST,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST,GL_FRAMEBUFFER_SRGB,GL_RASTERIZER_DISCARD,GL_POLYGON_OFFSET_FILL,GL_SAMPLE_ALPHA_TO_COVERAGE};bool was[9];
  glGetIntegerv(GL_CURRENT_PROGRAM,&prog);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ACTIVE_TEXTURE,&unit);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&rd);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&dr);glGetIntegerv(GL_VIEWPORT,vp);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
  static const GLenum bn[]={GL_BLEND_SRC_RGB,GL_BLEND_DST_RGB,GL_BLEND_SRC_ALPHA,GL_BLEND_DST_ALPHA,GL_BLEND_EQUATION_RGB,GL_BLEND_EQUATION_ALPHA};for(int k=0;k<6;k++)glGetIntegerv(bn[k],bs+k);
  glActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);glGetIntegerv(GL_SAMPLER_BINDING,&sam);for(int k=0;k<9;k++)was[k]=glIsEnabled(caps[k]),glDisable(caps[k]);
- glColorMask(1,1,1,1);glBindFramebuffer(GL_READ_FRAMEBUFFER,screenFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);int L=lround(place[0]*w),T=lround(place[1]*h),W=lround(place[2]*w),H=lround(place[3]*h);if(W!=w||H!=h){glClearColor(.063f,.067f,.09f,1);glClear(GL_COLOR_BUFFER_BIT);}glBlitFramebuffer(0,0,shownW,shownH,L,h-T-H,L+W,h-T,GL_COLOR_BUFFER_BIT,shownW==W&&shownH==H?GL_NEAREST:GL_LINEAR);
+ glColorMask(1,1,1,1);glBindFramebuffer(GL_READ_FRAMEBUFFER,screenFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);int L=lround(place[0]*w),T=lround(place[1]*h),W=lround(place[2]*w),H=lround(place[3]*h);if(W!=w||H!=h){glClearColor(.063f,.067f,.09f,1);glClear(GL_COLOR_BUFFER_BIT);}if(at>0)between(at,L,h-T-H,W,H);else{glBlitFramebuffer(0,0,shownW,shownH,L,h-T-H,L+W,h-T,GL_COLOR_BUFFER_BIT,shownW==W&&shownH==H?GL_NEAREST:GL_LINEAR);if(asked.ok)keepDepth();else now_.ok=false;}
  if(pageTex){glViewport(0,0,w,h);glUseProgram(pageProg);glBindVertexArray(pageVao);glBindTexture(GL_TEXTURE_2D,pageTex);glBindSampler(0,0);glEnable(GL_BLEND);glBlendEquation(GL_FUNC_ADD);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawArrays(GL_TRIANGLES,0,3);}
  for(int k=0;k<9;k++)was[k]?glEnable(caps[k]):glDisable(caps[k]);
- glBlendEquationSeparate(bs[4],bs[5]);glBlendFuncSeparate(bs[0],bs[1],bs[2],bs[3]);glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sam);glActiveTexture(unit);glUseProgram(prog);glBindVertexArray(vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dr);glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
+ glBlendEquationSeparate(bs[4],bs[5]);glBlendFuncSeparate(bs[0],bs[1],bs[2],bs[3]);glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sam);glActiveTexture(unit);glUseProgram(prog);glBindVertexArray(vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dr);glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);glClearColor(cc[0],cc[1],cc[2],cc[3]);
 }
 // Leaves the context as it was before the first page: none of the game's objects and the state a new one starts with
 void glReset(){vaoNow=0;indexOf.assign(1,0);place[0]=place[1]=0;place[2]=place[3]=1;
  glFinish();glUseProgram(0);glBindVertexArray(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glBindRenderbuffer(GL_RENDERBUFFER,0);glBindTransformFeedback(GL_TRANSFORM_FEEDBACK,0);
  for(GLenum t:{GL_ARRAY_BUFFER,GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,GL_PIXEL_PACK_BUFFER,GL_PIXEL_UNPACK_BUFFER,GL_UNIFORM_BUFFER,GL_TRANSFORM_FEEDBACK_BUFFER})glBindBuffer(t,0);
- const GLuint top=1<<17;pageTex=pageProg=pageVao=0;pageW=pageH=0;for(auto v:stocks)v->clear();queries.clear();for(auto&v:linked)v=0;
+ const GLuint top=1<<17;pageTex=pageProg=pageVao=0;midProg=keepProg=keepFbo=keepTex=keepCol=colFbo=0;now_=was_=asked=Look{};pageW=pageH=0;for(auto v:stocks)v->clear();queries.clear();for(auto&v:linked)v=0;
  for(GLuint k=1;k<top;k++){if(glIsTexture(k))glDeleteTextures(1,&k);if(glIsBuffer(k))glDeleteBuffers(1,&k);if(k<1<<15){if(glIsFramebuffer(k))glDeleteFramebuffers(1,&k);if(glIsRenderbuffer(k))glDeleteRenderbuffers(1,&k);if(glIsVertexArray(k))glDeleteVertexArrays(1,&k);if(glIsSampler(k))glDeleteSamplers(1,&k);if(glIsQuery(k))glDeleteQueries(1,&k);if(glIsTransformFeedback(k))glDeleteTransformFeedbacks(1,&k);if(glIsProgram(k))glDeleteProgram(k);else if(glIsShader(k))glDeleteShader(k);}}
  for(int u=0;u<32;u++){glActiveTexture(GL_TEXTURE0+u);for(GLenum t:{GL_TEXTURE_2D,GL_TEXTURE_3D,GL_TEXTURE_2D_ARRAY,GL_TEXTURE_CUBE_MAP})glBindTexture(t,0);glBindSampler(u,0);}glActiveTexture(GL_TEXTURE0);
  for(GLenum k:{GL_BLEND,GL_DEPTH_TEST,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST,GL_RASTERIZER_DISCARD,GL_POLYGON_OFFSET_FILL,GL_SAMPLE_ALPHA_TO_COVERAGE,GL_SAMPLE_COVERAGE})glDisable(k);

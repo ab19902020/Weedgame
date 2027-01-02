@@ -3,7 +3,7 @@
 module.exports=src=>{
  const put=(from,to)=>{const n=src.split(from).length-1;if(n!==1)throw Error('dev-87 dualsense mismatch ('+n+'): '+from.slice(0,70));src=src.replace(from,()=>to)}
  put('P.haptics=new cP(P);','P.haptics=new cP(P);P.haptics.ds=new DualSense14(P);')
- put('function wKt(o14){',`const feel14=(()=>{let s={};try{s=JSON.parse(localStorage.getItem("green-county-interface-v1")||"{}")}catch{}return{trig:s.trig14||"On",grip:s.grip14||"Full",spk:s.spk14||"On"}})();
+ put('function wKt(o14){',`const feel14=(()=>{let s={};try{s=JSON.parse(localStorage.getItem("green-county-interface-v1")||"{}")}catch{}globalThis.smooth14=s.smooth14!=="Off";return{trig:s.trig14||"On",grip:s.grip14||"Full",spk:s.spk14||"On"}})();
 // The way to the controller's speaker, with its own volume
 function padSend14(ctx){if(!ctx?.pad||feel14.spk==="Off")return null;const g=ctx.pad14||=(()=>{const n=ctx.createGain();n.connect(ctx.pad);return n})();g.gain.value=feel14.spk==="Quiet"?.4:1;return g}
 let shots14;
@@ -54,5 +54,5 @@ function wKt(o14){`)
  // The phone rings in the hand
  put('i.connect(e.bus?.dialogue||e.master)','i.connect(e.bus?.dialogue||e.master),(()=>{const q=padSend14(s);if(q){const k=s.createGain();k.gain.value=2.4;i.connect(k);k.connect(q)}})()')
  // Settings
- put('M=>this.settings.invert=M),','M=>this.settings.invert=M),t14=[["trig14","trig","Trigger resistance",["On","Light","Off"]],["grip14","grip","Haptic feedback",["Full","Light","Off"]],["spk14","spk","Controller speaker",["On","Quiet","Off"]]].map(([key,k,label,all])=>f(key,label,all,()=>this.settings[key]||all[0],M=>{this.settings[key]=feel14[k]=M})),')
+ put('M=>this.settings.invert=M),','M=>this.settings.invert=M),t14=[["trig14","trig","Trigger resistance",["On","Light","Off"]],["grip14","grip","Haptic feedback",["Full","Light","Off"]],["spk14","spk","Controller speaker",["On","Quiet","Off"]]].map(([key,k,label,all])=>f(key,label,all,()=>this.settings[key]||all[0],M=>{this.settings[key]=feel14[k]=M})),s14=f("smooth14","Extra pictures for smoother motion",["On","Off"],()=>this.settings.smooth14||"On",M=>{this.settings.smooth14=M;globalThis.smooth14=M!=="Off"}).parentNode.dataset.rg="smooth14",')
  return src}
