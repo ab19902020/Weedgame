@@ -1,5 +1,5 @@
 set -e
-F=/home/user/ab19902020/weedgame/ps5-native/full; W=/home/user/ab19902020/weedgame/game/www; O=/home/user/tc/full; Q=/home/user/tc/qjs-host
+F=/home/user/ab19902020/weedgame/ps5-native/full; W=/home/user/ab19902020/weedgame/game/www; O=/home/user/tc/full; Q=${RTC_QJS_HOST:-/home/user/tc/qjs-host}
 export PATH=/opt/node24/bin:$PATH CARGO_TARGET_DIR=$O/target
 
 export NODE_PATH=$O/node_modules
@@ -13,4 +13,4 @@ $O/node_modules/.bin/esbuild $F/../parity/runtime/host.js --bundle --platform=br
 WASM='-DWASM_RT_USE_MMAP=0 -DWASM_RT_MEMCHECK_BOUNDS_CHECK=1 -DWASM_RT_TRAP_HANDLER=wasmTrap -DWASM_RT_MAX_CALL_STACK_DEPTH=2000'
 if [ ! -s $O/wasm/libwasm.a ]||[ $F/wasm.cjs -nt $O/wasm/libwasm.a ]; then rm -rf $O/wasm;node $F/wasm.cjs $W $O/wasm;(cd $O/wasm;ls *.c|xargs -P4 -I{} gcc -O2 -w $WASM -c {});ar rcs $O/wasm/libwasm.a $O/wasm/*.o; fi
 sh $F/opus.sh $O/opus-host cc
-g++ -O2 $WASM -I$O/wasm -g -std=c++20 -DHOST -Wall -Wno-unused-variable -Wno-misleading-indentation -I$F/src -I$O -I$Q -I$O/sound/opus/include -I$O/sound/minimp3 $F/src/*.cpp $Q/libquickjs.a $O/opus-host/libopus.a $O/wasm/libwasm.a $O/target/release/libcounty_ui.a -lz -ldl -lpthread -lm -l:libEGL.so.1 -l:libGL.so.1 -o $O/county
+g++ -O2 $WASM -I$O/wasm -g -std=c++20 -DHOST -Wall -Wno-unused-variable -Wno-misleading-indentation -I$F/src -I$O -I$Q -I$O/sound/opus/include -I$O/sound/minimp3 $F/src/*.cpp $Q/libquickjs.a $O/opus-host/libopus.a $O/wasm/libwasm.a $O/target/release/libcounty_ui.a -lz -ldl -lpthread -lm -l:libEGL.so.1 -l:libGL.so.1 -o ${OUT:-$O/county}

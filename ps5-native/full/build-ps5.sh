@@ -15,6 +15,14 @@ if grep -q "result.heap_size, std::numeric_limits" tooling/native/sce_module_wri
 bash tools/setup-native-dependencies.sh
 cp "$sdk"/lib/libSceAgc*.so .deps/native/ps5-payload-sdk/target/lib/
 PS5_PAYLOAD_SDK=$app/.deps/native/ps5-payload-sdk PS5_CLANG=${PS5_CLANG:-$(command -v clang-18)} USE_CCACHE=0 AR=llvm-ar-18 sh "$here/opus.sh" "$work/opus-ps5" sh "$app/tooling/prospero-clang18"
+# The game's two WebAssembly modules, already turned into C by build-host.sh
+wasm='-DWASM_RT_USE_MMAP=0 -DWASM_RT_MEMCHECK_BOUNDS_CHECK=1 -DWASM_RT_TRAP_HANDLER=wasmTrap -DWASM_RT_MAX_CALL_STACK_DEPTH=2000'
+if [ ! -s "$work/wasm-ps5/libwasm.a" ]||[ "$work/wasm/gate.inc" -nt "$work/wasm-ps5/libwasm.a" ]; then
+ rm -rf "$work/wasm-ps5";mkdir -p "$work/wasm-ps5"
+ (cd "$work/wasm";export PS5_PAYLOAD_SDK=$app/.deps/native/ps5-payload-sdk PS5_CLANG=${PS5_CLANG:-$(command -v clang-18)} USE_CCACHE=0;ls *.c|xargs -P4 -I{} sh "$app/tooling/prospero-clang18" -O2 -w $wasm -c {} -o "$work/wasm-ps5/{}.o")
+ llvm-ar-18 rcs "$work/wasm-ps5/libwasm.a" "$work"/wasm-ps5/*.o
+fi
+cp "$work"/wasm/{*.h,gate.inc} county/code/;cp "$work/wasm-ps5/libwasm.a" county/
 cp "$here"/src/*.{cpp,hpp,h} "$qjs/../qjs/quickjs.h" county/code/
 cp "$here/src/compat.c" county/code/missing.c;cp "$here/../parity/compat.c" county/code/
 cp "$work"/sound/opus/include/*.h "$work/sound/minimp3/minimp3.h" "$work/glconst.inc" county/code/
@@ -27,7 +35,7 @@ cp -r "$sdk/include" county/
 cp "$CARGO_TARGET_DIR/x86_64-ps5-freebsd/release/libcounty_ui.a" "$work/opus-ps5/libopus.a" county/
 llvm-ar-18 rcs county/libquickjs.a "$qjs"/*.o
 D=.deps/native/ps5-payload-sdk/target/lib
-printf 'SEARCH_DIR("%s")\nSEARCH_DIR("%s/lib")\nEXTERN(ps5_agc_gate2_run)\nGROUP(county/libcounty_ui.a county/libopus.a county/libquickjs.a .deps/native/zlib/root/usr/lib/libz.a "%s/lib/libPS5OpenGL.a" %s/libunwind.a %s/libc++abi.a %s/libc++.a "%s/lib/linux/libclang_rt.builtins-x86_64.a")\n' $D "$sdk" "$sdk" $D $D $D "$(clang-18 --print-resource-dir)" > county/gl.a
+printf 'SEARCH_DIR("%s")\nSEARCH_DIR("%s/lib")\nEXTERN(ps5_agc_gate2_run)\nGROUP(county/libcounty_ui.a county/libopus.a county/libquickjs.a county/libwasm.a .deps/native/zlib/root/usr/lib/libz.a "%s/lib/libPS5OpenGL.a" %s/libunwind.a %s/libc++abi.a %s/libc++.a "%s/lib/linux/libclang_rt.builtins-x86_64.a")\n' $D "$sdk" "$sdk" $D $D $D "$(clang-18 --print-resource-dir)" > county/gl.a
 printf 'Run the County\n' > county/assets/about.txt
-USE_CCACHE=0 make app APP_SOURCE_DIR=county/code APP_ASSETS=county/assets APP_SCE_SYS=county/sys APP_PARAM=county/sys/param.json APP_INCLUDE_PATHS=county/include APP_STATIC_ARCHIVES=county/gl.a APP_WRAP_SYMBOLS="malloc calloc realloc free posix_memalign malloc_usable_size"
+USE_CCACHE=0 make app APP_SOURCE_DIR=county/code APP_ASSETS=county/assets APP_SCE_SYS=county/sys APP_PARAM=county/sys/param.json APP_INCLUDE_PATHS=county/include APP_STATIC_ARCHIVES=county/gl.a APP_DEFINITIONS="${wasm//-D/}" APP_WRAP_SYMBOLS="malloc calloc realloc free posix_memalign malloc_usable_size"
 mkdir -p "$out";cp -r dist/PPSA99199/. "$out"/

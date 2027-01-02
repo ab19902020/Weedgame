@@ -13,3 +13,4 @@ const char*hostBase();
 double clockms();
 void wasmInstall(JSContext*,JSValue global);
 void wasmRelease(JSContext*);void wasmEnd();void glReset();void soundReset();
+void hotInstall(JSContext*,JSValue);void hotEnd(JSContext*);

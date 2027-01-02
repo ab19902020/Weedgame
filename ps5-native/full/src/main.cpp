@@ -153,7 +153,7 @@ static void television(){glPresent(0,1920,1080);if(!eglSwapBuffers(eglD,eglS)){p
 static void endPage(JSValue game){
  soundReset();for(auto t:threads){pthread_mutex_lock(&t->m);t->stop=true;pthread_mutex_unlock(&t->m);pthread_cond_signal(&t->cv);}threads.clear();while(working)usleep(2000);
  while(pending){Job*j=nullptr;pthread_mutex_lock(&lock);if(!ready.empty()){j=ready.front();ready.pop_front();}pthread_mutex_unlock(&lock);if(!j){usleep(1000);continue;}pending--;if(j->out){if(j->image)ui_free(j->out,j->size);else free(j->out);}JS_FreeValue(c,j->done);delete j;}
- saved();JS_FreeValue(c,game);wasmRelease(c);JS_FreeContext(c);JS_FreeRuntime(rt);wasmEnd();glReset();c=nullptr;rt=nullptr;}
+ saved();JS_FreeValue(c,game);wasmRelease(c);hotEnd(c);JS_FreeContext(c);JS_FreeRuntime(rt);wasmEnd();glReset();c=nullptr;rt=nullptr;}
 static int play(int argc,char**argv){
  setvbuf(stdout,nullptr,_IONBF,0);startGL();soundStart();for(int i=0;i<4;i++){pthread_t t;pthread_create(&t,nullptr,i?worker:saver,nullptr);pthread_detach(t);}
  std::string query=argc>1?argv[1]:"";bool restarted=false;const double t0=clockms();double next=5000;int shots=0;std::vector<double> ft;
@@ -167,7 +167,7 @@ static int play(int argc,char**argv){
  JS_SetPropertyStr(c,g,"workerStart",JS_NewCFunction(c,workerStart,"workerStart",2));JS_SetPropertyStr(c,g,"workerPost",JS_NewCFunction(c,workerPost,"workerPost",2));JS_SetPropertyStr(c,g,"workerStop",JS_NewCFunction(c,workerStop,"workerStop",1));
  JS_SetPropertyStr(c,g,"readAsync",JS_NewCFunctionMagic(c,async,"readAsync",2,JS_CFUNC_generic_magic,0));JS_SetPropertyStr(c,g,"decodeAsync",JS_NewCFunctionMagic(c,async,"decodeAsync",2,JS_CFUNC_generic_magic,1));JS_SetPropertyStr(c,g,"decodeSound",JS_NewCFunctionMagic(c,async,"decodeSound",2,JS_CFUNC_generic_magic,2));
  JS_SetPropertyStr(c,g,"readSave",JS_NewCFunction(c,readSave,"readSave",2));JS_SetPropertyStr(c,g,"writeSave",JS_NewCFunction(c,writeSave,"writeSave",2));JS_SetPropertyStr(c,g,"pack",JS_NewCFunction(c,packJS,"pack",1));JS_SetPropertyStr(c,g,"unpack",JS_NewCFunction(c,unpackJS,"unpack",1));JS_SetPropertyStr(c,g,"restart",JS_NewCFunction(c,restart,"restart",1));JS_SetPropertyStr(c,g,"padRumble",JS_NewCFunction(c,padRumble,"padRumble",4));
- glInstall(c,g);uiInstall(c,g);soundInstall(c,g);wasmInstall(c,g);JS_SetModuleLoaderFunc(rt,nullptr,module,nullptr);JS_FreeValue(c,g);
+ glInstall(c,g);uiInstall(c,g);soundInstall(c,g);wasmInstall(c,g);hotInstall(c,g);JS_SetModuleLoaderFunc(rt,nullptr,module,nullptr);JS_FreeValue(c,g);
  finish(eval("globalThis.window=globalThis;globalThis.self=globalThis;"));
  finish(eval(("globalThis.queryString='"+query+"';globalThis.restarted="+(restarted?"true":"false")).c_str()));
  if(!finish(script("web.js")))return 2;
@@ -201,7 +201,8 @@ static int play(int argc,char**argv){
 #ifdef HOST
  profile();
 #endif
- JSMemoryUsage mu;JS_ComputeMemoryUsage(rt,&mu);printf("heap %.0f MB\n",mu.malloc_size/1e6);fflush(stdout);_exit(0);}
+ JSMemoryUsage mu;JS_ComputeMemoryUsage(rt,&mu);printf("heap %.0f MB\n",mu.malloc_size/1e6);fflush(stdout);
+ _exit(0);}
 }
 #ifdef HOST
 int main(int argc,char**argv){return play(argc,argv);}
