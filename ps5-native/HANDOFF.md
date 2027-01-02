@@ -1,10 +1,10 @@
 # Agent handoff for dev-87 PS5 parity
 
-**[Preview 09](parity/README.md) adds a shadow pass, phone, radio, recorded speech and pedestrian reactions.** Run `python3 ps5-native/assemble09.py /tmp/rtc09` from the branch root for PPSA99195. Optionally append the path to an existing PPSA99194 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
+**[Preview 10](parity/README.md) runs dev-87 vehicle dynamics in QuickJS with gear, RPM and grip feedback.** Run `python3 ps5-native/assemble10.py /tmp/rtc10` from the branch root for PPSA99196. Optionally append the path to an existing PPSA99195 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
 
-Check /download0/rtc-wgpu09.log on hardware. Verify title boot, audio device, free roam, phone navigation, station resume after entering the car, pedestrian greetings, Swarm, tile streaming and frame times. Measure heap usage with the resident 106 MB audio bank. Test low memory and long drives before expanding audio coverage. All current gameplay results are Linux only.
+Check /download0/rtc-wgpu10.log on hardware. Verify title boot, audio device, free roam, phone navigation, station resume after entering the car, pedestrian greetings, Swarm, tile streaming and frame times. Measure heap usage with the resident 106 MB audio bank. Test low memory and long drives before expanding audio coverage. All current gameplay results are Linux only.
 
-Next focus on free roam. Trace one original input frame through the main game, vehicle entry and driving in the Linux runtime test. Bind missing browser services and validate the resulting transforms and menu state against dev-87 before promoting changes to the native target. The original main loop and interface are still absent from the packaged title.
+Next focus on dev-87 vehicle contacts and suspension. Compare collision shapes, parked cars, traffic impulses, terrain pose and camera movement to original gameplay. The four-wheel force integrator is active but the contact solver still uses raster walls. The original main loop and interface are still absent from the packaged title.
 
 Start from ps5-parity-dev87 at the latest commit. Preserve earlier previews. Branch off this work for parallel changes and coordinate before merging. Follow the root AGENTS.md and use [skip ci] for development commits. Keep credentials, SDK installations and test saves local.
 

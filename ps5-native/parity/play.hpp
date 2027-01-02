@@ -23,7 +23,20 @@ static float target,delay,boost,rush,range87;
 static Point noise;
 static char feed[112];static float ttl;
 static JSContext *cx;
-static JSValue update;
+#include "drive10.hpp"
+static JSValue update,stepCar;
+static JSValue road10(JSContext*c,JSValueConst,int argc,JSValueConst*argv){
+ if(argc!=5)return JS_FALSE;
+ double data[5];
+ for(int i=0;i<5;i++)if(JS_ToFloat64(c,&data[i],argv[i])<0||!isfinite(data[i]))return JS_FALSE;
+ Point p={float(data[0]),float(data[1])};
+ float h=float(data[2])+1.57079633f,l=data[3]*.42f,w=data[4]*.39f;
+ for(float fore:{-l,0.f,l}){
+  Point mid=offset(p,h,fore);
+  for(float side:{-w,0.f,w})if(!clearAt(offset(mid,h+1.57079633f,side),0))return JS_FALSE;
+ }
+ return JS_TRUE;
+}
 static void message(const char *s){snprintf(feed,sizeof feed,"%s",s);ttl=4;}
 static JSValue bridge(JSContext*c,JSValueConst,int argc,JSValueConst*argv,int op){
  float v[8]={};
@@ -69,6 +82,9 @@ static void initJS(){
  JSRuntime *rt=JS_NewRuntime();check(rt,"QuickJS");JS_SetMemoryLimit(rt,16*1024*1024);cx=JS_NewContext(rt);check(cx,"JS context");
  const char* fn[]={"notice","height","free","spin","traffic","jet","difficulty","clear8","capacity8","boom8","state8","vitals8","foe8","loot8","refill8","pose8"};
  JSValue root=JS_GetGlobalObject(cx);
+ JS_SetPropertyStr(cx,root,"road10",JS_NewCFunction(cx,road10,"road10",5));
+ result(JS_Eval(cx,drivingSource,sizeof drivingSource-1,"drive10.js",JS_EVAL_TYPE_GLOBAL));
+ stepCar=JS_GetPropertyStr(cx,root,"drive10");
  for(int i=0;i<16;i++)JS_SetPropertyStr(cx,root,fn[i],JS_NewCFunctionMagic(cx,bridge,fn[i],1,JS_CFUNC_generic_magic,i));
  unsigned n;take(&n,4);check(n<64000,"controller size");char*src=new char[n+1];take(src,n);src[n]=0;
  result(JS_Eval(cx,src,n,"incidents87.js",JS_EVAL_TYPE_GLOBAL));delete[]src;
@@ -91,6 +107,35 @@ static void strike8(int slot,float yaw,float dmg,bool head,bool melee){
 #include "combat.hpp"
 static int capacity(int i){return i>=0&&i<weaponCount?arsenal[i].capacity:3;}
 struct Game{
+ bool resetCar=true;
+ float revs=900,limitRPM=6500,slip=0,grip=1,steering=0;
+ int gear=1;
+ void drive(float dt,float gas,float side,float look,bool handbrake){
+  Tile*t=lookup(cell(vehicle.x),cell(vehicle.z));
+  int cover=12;
+  if(t){
+   int u=int((vehicle.x-t->key.x*256)*2),v=int((vehicle.z-t->key.z*256)*2);
+   if(u>=0&&v>=0&&u<512&&v<512)cover=t->map[512*v+u];
+  }
+  float grade=(ground(offset(vehicle,heading,1.5f))-ground(offset(vehicle,heading,-1.5f)))/3;
+  const float inputs[]={float(model),vehicle.x,vehicle.z,heading,dt,gas,side,float(handbrake),float(cover),grade,float(mode==1),float(resetCar)};
+  JSValue args[12];
+  for(int i=0;i<12;i++)args[i]=JS_NewFloat64(cx,inputs[i]);
+  JSValue output=JS_Call(cx,stepCar,JS_UNDEFINED,12,args);
+  for(auto a:args)JS_FreeValue(cx,a);
+  if(JS_IsException(output)){result(output);return;}
+  float values[11];
+  for(int i=0;i<11;i++){
+   JSValue value=JS_GetPropertyUint32(cx,output,i);double number;
+   check(JS_ToFloat64(cx,&number,value)==0&&isfinite(number),"drive output");
+   JS_FreeValue(cx,value);values[i]=float(number);
+  }
+  JS_FreeValue(cx,output);
+  resetCar=false;vehicle={values[0],values[1]};heading=remainderf(values[2],6.28318531f);
+  speed=values[3];gear=int(values[4]);revs=values[5];limitRPM=values[6];slip=values[7];
+  if(values[8]>6){message("Impact");speak9(1,4);}
+  steering=values[9];grip=values[10];yaw=heading+look*1.62f;
+ }
  bool phone=false;
  int app=0,channel=0;
  float voiceDelay=0;
@@ -189,6 +234,7 @@ struct Game{
  unsigned last;
  Enemy enemies[36];
  void start(){
+  resetCar=true;gear=1;revs=900;limitRPM=6500;grip=1;slip=steering=0;
   phone=false;voiceDelay=2;media.car=mode==1;
   for(auto &v:locals)v={};
   sw={};frags=0;fuse=flash=0;
@@ -297,7 +343,7 @@ struct Game{
   if(!attack&&(press&0x1000)&&mode!=1&&mode!=3){
    if(driving&&fabsf(speed)<4){
     for(float a:{1.57f,-1.57f,3.14f}){
-     Point out=offset(vehicle,heading+a,2.6f);if(clearAt(out,1)){player=out;driving=false;speed=0;break;}
+     Point out=offset(vehicle,heading+a,2.6f);if(clearAt(out,1)){player=out;resetCar=true;driving=false;speed=0;break;}
     }
    }else if(!driving&&distance(player,vehicle)<4.2f){driving=true;player=vehicle;yaw=heading;}
   }
@@ -309,16 +355,7 @@ struct Game{
   pitch=fminf(1.04f,fmaxf(-1.04f,pitch+vertical*dt*2.6f*sensitivity));
   if(driving){
    crouch=false;attack=0;
-   speed+=(gas*(speed*gas<0?22:12)-speed*(gas==0?.6f:.26f))*dt;
-   speed=fmaxf(-12,speed);
-   if(buttons&0x8000)speed*=expf(-dt*4);
-   heading+=side*dt*1.9f*tanhf(speed*.32f)/(1+fabsf(speed)*.023f);yaw=heading+look*1.62f;
-   int n=1+int(fabsf(speed)*dt/.35f);
-   for(int j=0;j<n;j++){
-    Point to=offset(vehicle,heading,speed*dt/n);
-    if(clearAt(to,1)&&clearAt(offset(to,heading,1),1)&&clearAt(offset(to,heading,-1),1))vehicle=to;
-    else{speed=0;break;}
-   }
+   drive(dt,gas,side,look,buttons&0x8000);
    player=vehicle;
   }else{
    yaw+=look*dt*2.75f*sensitivity;
@@ -354,7 +391,7 @@ struct Game{
    }
   }
   if(waypoint>=0&&distance(player,zones[waypoint].p)<14)waypoint=-1;phase+=dt;clock+=dt;ttl-=dt;stream(player);population(dt);
-  engineRate=driving?.65f+fabsf(speed)*.028f:0;
+  engineRate=driving?.55f+1.48f*fminf(1,revs/fmaxf(1,limitRPM)):0;
   if(mode==1){
    auto&r=races[race];
    while(next<r.n&&distance(player,r.line[next])<12)next++;

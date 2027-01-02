@@ -1,0 +1,31 @@
+// Extract the shipped four-wheel dynamics. Refuse incompatible app.js revisions.
+const fs=require('node:fs'),path=require('node:path')
+const source=fs.readFileSync(path.join(process.argv[2],'app.js'),'utf8')
+const hash=require('crypto').createHash('sha1').update('blob '+Buffer.byteLength(source)+'\0').update(source).digest('hex')
+if(hash!=='c844895dcd5722bda162fedf7830bf64067ddc54')throw Error('Expected dev-87 app.js')
+function part(a,b,at=0){
+ const i=source.indexOf(a,at),j=source.indexOf(b,i+a.length)
+ if(i<0||j<0)throw Error(a)
+ return source.slice(i,j)
+}
+const base=source.indexOf('sqt=[0,0,0,0],OM=9.81')
+const body=[
+ 'const Os={'+JSON.parse(fs.readFileSync(path.join(process.argv[2],'vehicles/carpack.json'))).cars.map(({name})=>{
+   const start=source.indexOf(','+name+':{',source.indexOf('Os={evsaloon:'))
+   const item=source.slice(start+1,source.indexOf('}',start)+1)
+   if(start<0||!item.includes('pack:"'+name+'"'))throw Error(name)
+   return item
+ }).join(',')+'};const specs=Object.keys(Os);',
+ 'const '+part('kht=',',Sht=')+';',
+ part('function $w(o14,t=.05)','function Dj('),
+ part('function Rut(o14,t){',';',source.indexOf('function Rut(o14,t){'))+';throw Error("Off-road motorcycle input unsupported")}',
+ part('function spin45(','function flight44('),
+ 'var '+part('sqt=[0,0,0,0],OM=','function c3(',base),
+ part('var GZ=1.13','update(t){',base),
+ part('surface(t,e){','gather(t,e){',base),
+ part('integrate(t,e,s,i,n){','collide(t,e,s,i,n){',base),
+ fs.readFileSync(path.join(__dirname,'drive.js'),'utf8')
+].join('\n')
+const code='globalThis.drive10=(()=>{'+body+'\n})()'
+if(process.argv[3])fs.writeFileSync(process.argv[3],'static const char drivingSource[]=R"RTC10('+code+')RTC10";\n')
+module.exports=code

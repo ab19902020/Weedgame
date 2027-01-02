@@ -210,7 +210,7 @@ int main(){
  check(rig.pose==2,"sprint");capture("sprint6.ppm");
  g.start();push(0x1000);check(g.driving,"enter");
  for(int i=0;i<120;i++)g.tick(.016f,0,0,0,1,0);
- check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive4.ppm");push(0x100000);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(0x100000);push(0x8000);check(g.waypoint==-1,"clear pin");
+ check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive10.ppm");push(0x100000);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(0x100000);push(0x8000);check(g.waypoint==-1,"clear pin");
  push(8);push(32);capture("menu.ppm");push(0x4000);check(g.driving&&g.mode==1,"trial");capture("race.ppm");
  for(int k=0;k<numRaces;k++){
   g.race=k;g.start();auto&r=races[k];
@@ -312,7 +312,7 @@ int main(){
   Pad s{};double t=now();float dt=fminf(.05f,t-prev);prev=t;
   if(pad>=0&&scePadReadState(pad,&s)>=0&&s.connected&&!(s.buttons&0x80000000u))
    g.tick(dt,-axis(s.ly),axis(s.lx),axis(s.rx),(s.r2-s.l2)/255.f,s.buttons,axis(s.ry));
-  else {g.speed=engineRate=0;if(pad>=0&&i%120==119){scePadClose(pad);pad=-1;}}
+  else {g.resetCar=true;g.speed=engineRate=0;if(pad>=0&&i%120==119){scePadClose(pad);pad=-1;}}
   static bool hit=false;if(jet.hit&&!hit)blast++;hit=jet.hit;if(sw.explosions){blast++;sw.explosions=0;}publishSound();rpm=int(engineRate*1000);
   frame(g);
   

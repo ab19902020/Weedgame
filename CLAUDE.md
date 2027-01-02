@@ -1,8 +1,8 @@
 # Run the County · PS5 continuation
 
-## Current checkpoint • Preview 09
+## Current checkpoint • Preview 10
 
-Read [the native guide](ps5-native/parity/README.md). Run `python3 ps5-native/assemble09.py /tmp/rtc09` from the branch root for PPSA99195. Optionally append the path to an existing PPSA99194 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases. The following Preview 06 instructions are historical.
+Read [the native guide](ps5-native/parity/README.md). Run `python3 ps5-native/assemble10.py /tmp/rtc10` from the branch root for PPSA99196. Optionally append the path to an existing PPSA99195 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases. The following Preview 06 instructions are historical.
 
 Use the [PS5 branch](https://github.com/ab19902020/Weedgame/tree/ps5-parity-dev87) of ab19902020/Weedgame. The dev-87 source and Preview 06 baseline are at 3b1007e9bcf693168c8328ea2ba3f721ca8e67d0. Work on a child branch and keep main and earlier previews intact.
 

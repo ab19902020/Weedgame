@@ -1,0 +1,5 @@
+Verified 18 ZIP members. Overlay 7454560 2e5a17f85a4c79b4d9f3355cd60431f90460f11af3403b3a7948caf7a259ca28
+Verified all 18 Preview 10 files PPSA99196
+Passed startup markers, error messages, wrong length, corruption and full read. All SHA-256 blocks match this download.
+Passed startup markers, error messages, wrong length, corruption and full read. All CRC checks passed. This checks for accidental damage only.
+393e5547be02d9c80bf9b8c2f909b82d9a04c0ac76003aedac18de36de6e0ea6  ready/Run-the-County-PS5-Preview-10.zip

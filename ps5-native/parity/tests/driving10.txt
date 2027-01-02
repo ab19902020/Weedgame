@@ -1,0 +1,22 @@
+Model 0 6s mph 49 gear 3 rpm 4739 grass mph 33
+Model 1 6s mph 64 gear 3 rpm 5972 grass mph 37
+Model 2 6s mph 48 gear 3 rpm 4611 grass mph 32
+Model 3 6s mph 47 gear 3 rpm 4550 grass mph 32
+Model 4 6s mph 56 gear 4 rpm 5315 grass mph 48
+Model 5 6s mph 54 gear 3 rpm 5165 grass mph 46
+Model 6 6s mph 53 gear 3 rpm 4991 grass mph 32
+Model 7 6s mph 94 gear 5 rpm 6304 grass mph 48
+Model 8 6s mph 56 gear 4 rpm 5138 grass mph 48
+Model 9 6s mph 51 gear 3 rpm 4841 grass mph 31
+Passed 10 models, 30/60 Hz, reverse, grass, donut, steering symmetry and blocked road
+Model 0 6s mph 49 gear 3 rpm 4739
+Model 1 6s mph 64 gear 3 rpm 5972
+Model 2 6s mph 48 gear 3 rpm 4611
+Model 3 6s mph 47 gear 3 rpm 4550
+Model 4 6s mph 56 gear 4 rpm 5315
+Model 5 6s mph 54 gear 3 rpm 5165
+Model 6 6s mph 53 gear 3 rpm 4991
+Model 7 6s mph 94 gear 5 rpm 6304
+Model 8 6s mph 56 gear 4 rpm 5138
+Model 9 6s mph 51 gear 3 rpm 4841
+Passed QuickJS native bridge, zero dt, gear, reverse, handbrake and wall stop
