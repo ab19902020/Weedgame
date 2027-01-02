@@ -2,20 +2,22 @@ import './wasm.js'
 import './store.js'
 import {soundTick} from './sound.js'
 // The face maker works from photos with tools the console does not have, so the title does not ask for it first
-localStorage.setItem('county.charPrompt74','1');sessionStorage.setItem('skipPop74','1')
+if(!globalThis.framed){localStorage.setItem('county.charPrompt74','1');sessionStorage.setItem('skipPop74','1')}
 import * as T from './tree.js'
 import {CanvasRenderingContext2D,source} from './canvas.js'
-const G=globalThis
+import {sheetFix,extras,frameTick,frameSound,around,openPage} from './page.js'
+const G=globalThis,framed=G.framed
 const doc=T.document,win=new T.EventTarget();G.win=win
 for(const k of ['Event','EventTarget','Node','Text','Element','HTMLElement','SVGElement','DocumentFragment'])G[k]=T[k]
 for(const k of ['addEventListener','removeEventListener','dispatchEvent'])G[k]=win[k].bind(win)
 const media=()=>Object.assign(new T.EventTarget(),{matches:false,addListener(){},removeListener(){}})
-const loc=new URL('https://county.local/index.html?'+(G.queryString||''))
+const other=/^page=([\w\/.-]+\.html)&?/.exec(G.queryString||'')
+const loc=new URL(framed?framed.url:'https://county.local/'+(other?other[1]:'index.html')+'?'+(G.queryString||'').slice(other?other[0].length:0))
 // Leaving the page starts the title again
-const leave=u=>{const q=new URL(u,loc.href);if(q.pathname!=='/index.html'&&q.pathname!=='/'){print('no page '+q.href);return G.GC?.hud?.toast?.('The character maker needs the phone or web version. Here you play as Cal.',5)};win.dispatchEvent(new Event('pagehide'));G.saveNow();restart(q.search.slice(1))}
+const leave=u=>{const q=new URL(u,loc.href);const page=q.pathname==='/'?'':q.pathname.slice(1);if(framed||page&&page!=='index.html'&&readText('www/'+page)==null)return print('no page '+q.href);win.dispatchEvent(new Event('pagehide'));G.saveNow();restart((page&&page!=='index.html'?'page='+page+'&':'')+q.search.slice(1))}
 Object.assign(loc,{reload:()=>leave(loc.href),assign:leave,replace:leave})
 const href=Object.getOwnPropertyDescriptor(URL.prototype,'href');Object.defineProperty(loc,'href',{get:()=>href.get.call(loc),set:leave})
-Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:1920,innerHeight:1080,devicePixelRatio:G.outScale||1,matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
+Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:framed?.w||1920,innerHeight:framed?.h||1080,devicePixelRatio:G.outScale||1,matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
 Object.defineProperty(G,'navigator',{configurable:true,value:{userAgent:'County Native',hardwareConcurrency:3,language:'en-GB',platform:'PS5',getGamepads:()=>pads,maxTouchPoints:0,onLine:true,vibrate(){return true},clipboard:{writeText:async()=>{},readText:async()=>''}}})
 const later=f=>setTimeout(f,300)
 const pads=[null,null,null,null]
@@ -36,10 +38,12 @@ G.frame=t=>{
  soundTick()
  // A browser waits for the first key before it lets a page make a sound. A console title does not.
  if(turn%30===29&&!G.AudioContext.used)win.dispatchEvent(Object.assign(new Event('keydown'),{key:'Unidentified',code:'',keyCode:0}))
- T.newFrame();for(const fn of frames.splice(0))if(fn)fn(t);G.step?.(t)
+ T.newFrame();for(const fn of frames.splice(0))if(fn)fn(t);G.step?.(t);frameTick(t)
  if(!(++turn%15))T.checkSizes()
+ T.animate(t);T.flush() // a canvas must be on the page before its picture goes there
+ if(other&&turn%10===1&&G.nativeGL.canvas){const r=G.nativeGL.canvas.getBoundingClientRect();if(r.width)G.nativeGL._place(r.left/innerWidth,r.top/innerHeight,r.width/innerWidth,r.height/innerHeight)}
  for(const c of T.shown){if(!c._live)T.shown.delete(c);else if(c._ctx)pageShow(c._id,c._ctx._cv)}
- T.flush()
+ T.flush();if(framed)pageFrame()
 }
 doc.fonts=G.fontSet
 doc.hasFocus=()=>true
@@ -51,7 +55,7 @@ G.HTMLCanvasElement=T.kinds.canvas=class extends T.HTMLElement{
  _sync(){if(this._seen)return;this._seen=true;const w=this._a.get('width'),h=this._a.get('height');if(w)this._w=parseInt(w);if(h)this._h=parseInt(h)}
  get width(){this._sync();return this._w}set width(v){this._sync();v=Math.max(0,v|0);if(v===this._w){this._ctx?._reset();return}this._set('width',String(v))}
  get height(){this._sync();return this._h}set height(v){this._sync();v=Math.max(0,v|0);if(v===this._h){this._ctx?._reset();return}this._set('height',String(v))}
- getContext(t){this._sync();if(t==='webgl2')return webgl(this);return t==='2d'?this._ctx||=new CanvasRenderingContext2D(this):null}
+ getContext(t){this._sync();if(t==='webgl2')return framed||G.nativeGL.canvas&&G.nativeGL.canvas!==this&&G.nativeGL.canvas._live?null:webgl(this);return t==='2d'?this._ctx||=new CanvasRenderingContext2D(this):null}
  toDataURL(type='image/png'){const p=pixels(this);return 'data:image/png;base64,'+b64(encodePNG(new Uint8Array(p.data.buffer||p.data),p.width,p.height))}
  toBlob(f){const p=pixels(this);f(new Blob([encodePNG(new Uint8Array(p.data.buffer||p.data),p.width,p.height)],{type:'image/png'}))}
  captureStream(){return null}
@@ -102,8 +106,20 @@ function webgl(canvas){
   KHR_parallel_shader_compile:{COMPLETION_STATUS_KHR:0x91B1},WEBGL_debug_renderer_info:{UNMASKED_VENDOR_WEBGL:0x9245,UNMASKED_RENDERER_WEBGL:0x9246},
   OES_draw_buffers_indexed:Object.fromEntries(['enableiOES','disableiOES','blendEquationiOES','blendFunciOES','blendEquationSeparateiOES','blendFuncSeparateiOES','colorMaskiOES'].map(k=>[k,g[k]])),
   EXT_clip_control:{clipControlEXT:g.clipControlEXT,LOWER_LEFT_EXT:0x8CA1,UPPER_LEFT_EXT:0x8CA2,NEGATIVE_ONE_TO_ONE_EXT:0x935E,ZERO_TO_ONE_EXT:0x935F,CLIP_ORIGIN_EXT:0x935C,CLIP_DEPTH_MODE_EXT:0x935D}}
+ g.INVALID_INDEX=0xffffffff;if(other)watchGL(g)
  g._resize(canvas.width||1920,canvas.height||1080)
  return canvas._gl=g
+}
+// The character maker asks the drawing state back when it turns what it shows into a model for the game
+function watchGL(g){
+ const none={at:{}};let va=none,ab=null;const sizes=new WeakMap(),on=(k,f)=>{const was=g[k];g[k]=function(...a){f(...a);return was.apply(this,a)}},A=i=>va.at[i]||={on:false,d:0}
+ const of=new WeakMap();on('bindVertexArray',v=>{if(!v)va=none;else{if(!of.has(v))of.set(v,{at:{}});va=of.get(v)}})
+ on('bindBuffer',(t,b)=>{if(t===g.ARRAY_BUFFER)ab=b;held[t]=b});const held={}
+ on('bufferData',(t,d)=>{const b=held[t];if(b)sizes.set(b,typeof d==='number'?d:d.byteLength)})
+ on('enableVertexAttribArray',i=>{A(i).on=true});on('disableVertexAttribArray',i=>{A(i).on=false});on('vertexAttribDivisor',(i,d)=>{A(i).d=d})
+ on('vertexAttribPointer',(i,n,t,z,s,o)=>Object.assign(A(i),{b:ab,n,t,z,s,o,int:false}));on('vertexAttribIPointer',(i,n,t,s,o)=>Object.assign(A(i),{b:ab,n,t,z:false,s,o,int:true}))
+ const K={[g.VERTEX_ATTRIB_ARRAY_ENABLED=0x8622]:a=>a.on,[g.VERTEX_ATTRIB_ARRAY_SIZE=0x8623]:a=>a.n,[g.VERTEX_ATTRIB_ARRAY_STRIDE=0x8624]:a=>a.s,[g.VERTEX_ATTRIB_ARRAY_TYPE=0x8625]:a=>a.t,[g.VERTEX_ATTRIB_ARRAY_NORMALIZED=0x886A]:a=>!!a.z,[g.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING=0x889F]:a=>a.b,[g.VERTEX_ATTRIB_ARRAY_INTEGER=0x88FD]:a=>a.int,[g.VERTEX_ATTRIB_ARRAY_DIVISOR=0x88FE]:a=>a.d}
+ g.VERTEX_ATTRIB_ARRAY_POINTER=0x8645;g.BUFFER_SIZE=0x8764;g.getVertexAttrib=(i,k)=>K[k]?.(A(i))??null;g.getVertexAttribOffset=i=>A(i).o||0;g.getBufferParameter=t=>sizes.get(held[t])||0
 }
 G.WebGL2RenderingContext=class{}
 G.status=()=>{const q=auSpent();print('   sound '+q[0].toFixed(1)+'% of a core, longest '+q[1].toFixed(2)+' ms, '+q[2]+' nodes, '+q[3]+' playing');const [d,t,u,b,x]=glStats();print('   GC '+G.GC?.frame+' tiles '+G.GC?.tiles?.loaded+' draws '+d+' tris '+t+' upload '+(u/1e6).toFixed(1)+' MB buffers '+b+' textures '+x+' page '+pageSpent().map(v=>(v/1000).toFixed(1)).join('/')+' ms, asked '+(G.boxAsks||0));G.boxAsks=0}
@@ -136,17 +152,23 @@ if(!G.AbortSignal){
  G.AbortController=class{constructor(){this.signal=new AbortSignal()}abort(reason=new Error('Aborted')){if(this.signal.aborted)return;this.signal.aborted=true;this.signal.reason=reason;this.signal.dispatchEvent(new Event('abort'))}}
 }
 if(loc.searchParams.has('go63'))G.sessionStorage.setItem('go63','1')
+G.frameSound=frameSound
 // Fonts and the page itself
 const font=(n,f,w=0,i=false)=>{const b=readFile(f);if(b)uiFont(n,w,i,b);else print('no font '+f)}
+if(!framed){
 for(const [n,f,w,i] of [['GCSans','gcsans-latin-ext'],['GCSans','gcsans-latin'],['GCDisplay','gcdisplay-latin-ext'],['GCDisplay','gcdisplay-latin'],['RG','rg',800,true],['Publican','pub',700],['Dead65','dead',400],['Scrawl65','scrawl',400]])font(n,'www/fonts/'+f+'.woff2',w,i)
 for(const s of ['normal','italic'])for(const l of ['latin-ext','latin'])font('Roboto','fonts/roboto-'+l+'-'+s+'.ttf',0,s==='italic')
 font('Mono','fonts/mono.ttf');font('Symbols','fonts/symbols.ttf',400);font('Math','fonts/math.ttf',400);font('Signs','fonts/signs.ttf',400);font('Emoji','fonts/emoji-colour.ttf',400);font('Line Emoji','fonts/emoji-line.ttf')
-doc.body.innerHTML='<div id="boot">Loading…</div><div id="hud"></div>'
-// SVG icons take fill and stroke from the style sheet. The page thread reads them from properties of its own.
-let sheet=readText('www/hud.css').replace(/@font-face\s*{[^}]*}/g,'')
-sheet=sheet.replace(/([{;]\s*)(fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray)\s*:\s*([^;}]*)/g,(m,a,k,v)=>a+k+':'+v+';--svg-'+k+':'+v)
-// The game's own canvas lies under the page here
-sheet+='html,body{background:transparent!important}[data-prompt]{color:#93a5ad!important}'
-// A drop-down shows the option chosen; the controller steps through the rest
-sheet+='select{display:inline-flex;align-items:center}select option{display:none!important}select option[data-on]{display:block!important;color:inherit;background:none;white-space:nowrap}'
-pageStart(sheet,innerWidth,innerHeight)
+}
+if(framed){
+ around();G.closeRealm=()=>{frames.length=0;G.AudioContext.closeAll?.();pageStop()}
+ G.sizeRealm=(w,h)=>{G.innerWidth=G.visualViewport.width=w;G.innerHeight=G.visualViewport.height=h;pageSize(w,h);win.dispatchEvent(new Event('resize'))}
+ pageStart(extras,innerWidth,innerHeight,loc.pathname.slice(1))
+}else if(other){
+ // Another page of the game, such as the character maker
+ pageStart(extras+'html,body,#app,#stage{background:transparent!important}',innerWidth,innerHeight,other[1]);G.startPage=()=>openPage(readText('www/'+other[1]))
+}else{
+ doc.body.innerHTML='<div id="boot">Loading…</div><div id="hud"></div>'
+ // The game's own canvas lies under the page here
+ pageStart(sheetFix(readText('www/hud.css'))+'html,body{background:transparent!important}'+extras,innerWidth,innerHeight,'index.html')
+}

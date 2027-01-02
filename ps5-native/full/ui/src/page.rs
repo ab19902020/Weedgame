@@ -7,7 +7,7 @@ use blitz_dom::{Attribute,BaseDocument,DocumentConfig,LocalName,NodeId,QualName,
 use blitz_html::HtmlDocument;
 use blitz_traits::{net::*,shell::*,time::Timestamp};
 use peniko::{Blob,ImageAlphaType,ImageBrush,ImageData,ImageFormat,ImageSampler,kurbo::Affine};
-use std::{collections::HashMap,sync::{Arc,Mutex,OnceLock,atomic::{AtomicBool,AtomicU32,Ordering::*},mpsc::*},time::Duration};
+use std::{collections::{BTreeMap,HashMap},sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,Ordering::*},mpsc::*},time::Duration};
 type Shared=Arc<Mutex<Option<ImageData>>>;
 struct Drawn(Shared);
 impl Widget for Drawn{fn paint(&mut self,_:&mut dyn RenderContext,_:&ComputedStyles,w:u32,h:u32,_:f64)->Scene{
@@ -27,9 +27,9 @@ fn data_url(s:&str)->Option<Vec<u8>>{
     let (mut out,mut acc,mut n)=(Vec::new(),0u32,0);for c in raw{let v=match c{b'A'..=b'Z'=>c-b'A',b'a'..=b'z'=>c-b'a'+26,b'0'..=b'9'=>c-b'0'+52,b'+'|b'-'=>62,b'/'|b'_'=>63,_=>continue};acc=acc<<6|v as u32;n+=6;if n>=8{n-=8;out.push((acc>>n) as u8)}}Some(out)
 }
 enum Ask{Ops(String),Canvas(u32,ImageData),Frame(f64),Box(u32,Sender<[f64;14]>),Style(u32,String,Sender<String>),At(f64,f64,Sender<u32>),Size(u32,u32)}
-struct Page{tell:Sender<Ask>}
-static PAGE:OnceLock<Mutex<Page>>=OnceLock::new();
-static BUSY:AtomicBool=AtomicBool::new(false);static DRAWING:AtomicBool=AtomicBool::new(false);
+struct Page{tell:Sender<Ask>,busy:Arc<AtomicBool>}
+/// Page 0 is the game's own. The others lie inside it, each drawn into one of its elements
+static PAGES:Mutex<BTreeMap<u32,Page>>=Mutex::new(BTreeMap::new());
 static READY:Mutex<Option<Picture>>=Mutex::new(None);static SPARE:Mutex<Vec<Vec<u8>>>=Mutex::new(vec![]);
 /// Times of the last layout and the last drawing in microseconds
 pub static SPENT:[AtomicU32;2]=[AtomicU32::new(0),AtomicU32::new(0)];
@@ -49,7 +49,7 @@ impl Tree{
                     let attrs=Vec::from_iter(f.collect::<Vec<_>>().chunks_exact(2).map(|p|Attribute{name:name(p[0]),value:p[1].into()}));
                     m.create_element(QualName::new(None,if b=="1"{ns!(svg)}else{ns!(html)},LocalName::from(a)),attrs)};
                 let n:u32=id.parse().unwrap();ids.insert(n,node);back.insert(node,n);
-                if a=="canvas"&&op=="E"{let p:Shared=Default::default();pics.insert(n,p.clone());m.set_custom_widget(node,Box::new(Drawn(p)))}
+                if (a=="canvas"||a=="iframe")&&op=="E"{let p:Shared=Default::default();pics.insert(n,p.clone());m.set_custom_widget(node,Box::new(Drawn(p)))}
                 continue
             }
             let Some(n)=find(ids,id) else{continue};
@@ -79,19 +79,23 @@ impl Tree{
         o[8..12].copy_from_slice(&[e.client_width() as f64,e.client_height() as f64,e.scroll_width() as f64,e.scroll_height() as f64].map(f64::round));let s=e.scroll_offset();o[12]=s.x;o[13]=s.y;o
     }
 }
-fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
+fn run(page:u32,into:u32,css:String,files:String,url:String,w:u32,h:u32,rx:Receiver<Ask>,busy:Arc<AtomicBool>){
     let html="<!doctype html><html lang=\"en\"><head></head><body></body></html>";
-    let doc=HtmlDocument::from_html(html,DocumentConfig{viewport:Some(view(w,h)),base_url:Some("http://county.local/index.html".into()),net_provider:Some(Arc::new(Files(files))),font_ctx:Some(fonts::finish(false)),..Default::default()});
+    let doc=HtmlDocument::from_html(html,DocumentConfig{viewport:Some(view(w,h)),base_url:Some(format!("http://county.local/{url}")),net_provider:Some(Arc::new(Files(files))),font_ctx:Some(fonts::finish(false)),..Default::default()});
     let html=doc.root_element().id;let head=doc.find_head_node().unwrap().id;let body=doc.find_body_node().unwrap().id;
     let mut t=Tree{doc,ids:HashMap::new(),back:HashMap::new(),pics:HashMap::new(),dirty:true,clean:false,now:0.,root:[html,head,body]};
     {let mut m=t.doc.mutate();let s=m.create_element(QualName::new(None,ns!(html),LocalName::from("style")),vec![]);let x=m.create_text_node(&css);m.append_children(s,&[x]);m.append_children(head,&[s]);}
-    let (mut w,mut h)=(w,h);let (draw,jobs)=channel::<(Scene,u32,u32)>();
+    let (mut w,mut h)=(w,h);let (draw,jobs)=channel::<(Scene,u32,u32)>();let drawing=Arc::new(AtomicBool::new(false));let drawn=drawing.clone();
     std::thread::Builder::new().name("page draw".into()).stack_size(4<<20).spawn(move||{
         let mut size=(0,0);let mut cpu:Option<VelloCpuImageRenderer>=None;let mut last:Vec<u8>=vec![];
         for (scene,w,h) in jobs{
             let t=std::time::Instant::now();if size!=(w,h){size=(w,h);cpu=Some(VelloCpuImageRenderer::new(w,h))}let c=cpu.as_mut().unwrap();
             let mut buf=SPARE.lock().unwrap().pop().unwrap_or_default();buf.clear();buf.resize((w*h*4) as usize,0);
             c.reset();c.render(|s|s.append_scene(scene,Affine::IDENTITY),&mut buf);
+            if page>0{
+                if buf!=last{last.clone_from(&buf);tell(0,Ask::Canvas(into,ImageData{data:Blob::new(Arc::new(buf)),format:ImageFormat::Rgba8,alpha_type:ImageAlphaType::AlphaPremultiplied,width:w,height:h}))}
+                drawn.store(false,Release);continue
+            }
             SPENT[1].store(t.elapsed().as_micros() as u32,Relaxed);
             // Only the rows that changed go to the graphics card
             let line=w as usize*4*BAND;if last.len()!=buf.len(){last.clear();last.resize(buf.len(),1)}
@@ -99,7 +103,7 @@ fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
             let mut ready=READY.lock().unwrap();
             if let Some(old)=ready.take(){if (old.0,old.1)==(w,h){for (a,b) in new.iter_mut().zip(&old.3){*a|=*b}}SPARE.lock().unwrap().push(old.2)}
             if new.contains(&true){*ready=Some((w,h,buf,new))}else{SPARE.lock().unwrap().push(buf)}drop(ready);
-            DRAWING.store(false,Release)
+            drawn.store(false,Release)
         }
     }).unwrap();
     let mut n=0u32;
@@ -110,9 +114,9 @@ fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
         Ask::Frame(now)=>{
             t.now=now;let live=t.doc.is_animating();if live{t.clean=false}
             t.lay();
-            if (t.dirty||live)&&!DRAWING.swap(true,AcqRel){t.dirty=false;let mut s=Scene::new();let (w,h)=dots(w,h);blitz_paint::paint_scene(&mut s,&mut t.doc,scale() as f64,w,h,0,0);let _=draw.send((s,w,h));}
+            if (t.dirty||live)&&!drawing.swap(true,AcqRel){t.dirty=false;let mut s=Scene::new();let (w,h)=dots(w,h);blitz_paint::paint_scene(&mut s,&mut t.doc,scale() as f64,w,h,0,0);let _=draw.send((s,w,h));}
             n+=1;if n%40==0&&std::env::var_os("PAGE").is_some(){let _=std::fs::write("page.html",t.doc.root_element().outer_html());println!("page: critical {} boxes {:?}",t.doc.has_pending_critical_resources(),t.boxes(3))}
-            BUSY.store(false,Release)
+            busy.store(false,Release)
         }
         Ask::Box(id,r)=>{let _=r.send(t.boxes(id));}
         Ask::Style(id,p,r)=>{t.lay();let _=r.send(t.node(id).map(|n|t.doc.resolved_style_value(n,&p)).unwrap_or_default());}
@@ -120,14 +124,15 @@ fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
     }}
 }
 // A second start, after the game has reloaded its page, drops the old page and its threads
-pub fn start(css:String,files:String,w:u32,h:u32){
-    let (tell,rx)=channel();let new=Page{tell};
-    if let Some(p)=PAGE.get(){*p.lock().unwrap()=new;*READY.lock().unwrap()=None}else{let _=PAGE.set(Mutex::new(new));}
-    BUSY.store(false,Release);DRAWING.store(false,Release);
-    std::thread::Builder::new().name("page".into()).stack_size(8<<20).spawn(move||run(css,files,w,h,rx)).unwrap();
+pub fn start(page:u32,into:u32,css:String,files:String,url:String,w:u32,h:u32){
+    let (tell,rx)=channel();let busy=Arc::new(AtomicBool::new(false));let mut all=PAGES.lock().unwrap();
+    if page==0{all.clear();*READY.lock().unwrap()=None}
+    all.insert(page,Page{tell,busy:busy.clone()});
+    std::thread::Builder::new().name("page".into()).stack_size(8<<20).spawn(move||run(page,into,css,files,url,w,h,rx,busy)).unwrap();
 }
-fn tell(a:Ask){if let Some(p)=PAGE.get(){let _=p.lock().unwrap().tell.send(a);}}
-pub fn ops(s:String){tell(Ask::Ops(s))}
+pub fn stop(page:u32){PAGES.lock().unwrap().remove(&page);}
+fn tell(page:u32,a:Ask){if let Some(p)=PAGES.lock().unwrap().get(&page){let _=p.tell.send(a);}}
+pub fn ops(page:u32,s:String){tell(page,Ask::Ops(s))}
 const BAND:usize=16;
 /// Width, height, pixels and which bands of sixteen rows are new
 pub type Picture=(u32,u32,Vec<u8>,Vec<bool>);
@@ -139,14 +144,14 @@ fn dots(w:u32,h:u32)->(u32,u32){((w as f32*scale()).round() as u32,(h as f32*sca
 fn view(w:u32,h:u32)->Viewport{let (a,b)=dots(w,h);Viewport::new(a,b,scale(),ColorScheme::Dark)}
 /// The rows of each run of new bands
 pub fn runs(p:&Picture,mut f:impl FnMut(u32,u32)){let mut i=0;while i<p.3.len(){if !p.3[i]{i+=1;continue}let a=i;while i<p.3.len()&&p.3[i]{i+=1}f((a*BAND) as u32,((i*BAND) as u32).min(p.1))}}
-pub fn size(w:u32,h:u32){tell(Ask::Size(w,h))}
-pub fn canvas(id:u32,c:&mut Canvas){if c.dirty{c.dirty=false;tell(Ask::Canvas(id,ImageData{data:Blob::new(Arc::new(c.pix.data().to_vec())),format:ImageFormat::Rgba8,alpha_type:ImageAlphaType::AlphaPremultiplied,width:c.pix.width(),height:c.pix.height()}))}}
+pub fn size(page:u32,w:u32,h:u32){tell(page,Ask::Size(w,h))}
+pub fn canvas(page:u32,id:u32,c:&mut Canvas){if c.dirty{c.dirty=false;tell(page,Ask::Canvas(id,ImageData{data:Blob::new(Arc::new(c.pix.data().to_vec())),format:ImageFormat::Rgba8,alpha_type:ImageAlphaType::AlphaPremultiplied,width:c.pix.width(),height:c.pix.height()}))}}
 /// Starts the next picture of the page unless the last one is still being laid out
-pub fn frame(now:f64){if PAGE.get().is_some()&&!BUSY.swap(true,AcqRel){tell(Ask::Frame(now))}}
-fn ask<T:Default>(f:impl FnOnce(Sender<T>)->Ask)->T{let (a,b)=channel();tell(f(a));b.recv().unwrap_or_default()}
-pub fn boxes(id:u32)->[f64;14]{ask(|r|Ask::Box(id,r))}
-pub fn style(id:u32,p:String)->String{ask(|r|Ask::Style(id,p,r))}
-pub fn at(x:f64,y:f64)->u32{ask(|r|Ask::At(x,y,r))}
+pub fn frame(page:u32,now:f64){if let Some(p)=PAGES.lock().unwrap().get(&page)&&!p.busy.swap(true,AcqRel){let _=p.tell.send(Ask::Frame(now));}}
+fn ask<T:Default>(page:u32,f:impl FnOnce(Sender<T>)->Ask)->T{let (a,b)=channel();tell(page,f(a));b.recv().unwrap_or_default()}
+pub fn boxes(page:u32,id:u32)->[f64;14]{ask(page,|r|Ask::Box(id,r))}
+pub fn style(page:u32,id:u32,p:String)->String{ask(page,|r|Ask::Style(id,p,r))}
+pub fn at(page:u32,x:f64,y:f64)->u32{ask(page,|r|Ask::At(x,y,r))}
 /// Hands over a finished picture, premultiplied, if there is a new one
 pub fn take()->Option<Picture>{READY.lock().unwrap().take()}
 pub fn give(v:Vec<u8>){SPARE.lock().unwrap().push(v)}

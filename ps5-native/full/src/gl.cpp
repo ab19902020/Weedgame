@@ -17,6 +17,7 @@
 static JSClassID objClass;
 static GLuint screenFbo,screenTex,screenDepth,emptyVao;
 static int screenW=1920,screenH=1080;static int shownW,shownH; // as the script and as the graphics thread see them
+static std::atomic<float> place[4]={0,0,1,1}; // where on the television the canvas lies
 using glq::gl;using glq::put;using glq::ask;using glq::data;
 static bool flipY,premul;
 static int align=4,rowLength,skipRows,skipPixels;
@@ -207,6 +208,7 @@ F(GetInternalformatParameter){GLint v[16]={};GLint k=0;const int g[]={i(0),i(1)}
 F(Enablei){gl(glEnablei,i(0),i(1));U;} F(Disablei){gl(glDisablei,i(0),i(1));U;} F(BlendEquationi){gl(glBlendEquationi,i(0),i(1));U;} F(BlendFunci){gl(glBlendFunci,i(0),i(1),i(2));U;} F(BlendEquationSeparatei){gl(glBlendEquationSeparatei,i(0),i(1),i(2));U;} F(BlendFuncSeparatei){gl(glBlendFuncSeparatei,i(0),i(1),i(2),i(3),i(4));U;} F(ColorMaski){gl(glColorMaski,i(0),i(1),i(2),i(3),i(4));U;}
 F(ClipControl){gl(glClipControl,i(0),i(1));U;}
 // Size of the picture the game sees as the page
+F(Place){for(int k=0;k<4;k++){double d=0;JS_ToFloat64(c,&d,a[k]);place[k]=d;}U;}
 F(Resize){int w=screenW=std::max(1,i(0)),h=screenH=std::max(1,i(1));put([w,h]{shownW=w;shownH=h;glBindTexture(GL_TEXTURE_2D,screenTex);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glBindTexture(GL_TEXTURE_2D,0);
  glBindRenderbuffer(GL_RENDERBUFFER,screenDepth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,w,h);glBindRenderbuffer(GL_RENDERBUFFER,0);
  glBindFramebuffer(GL_FRAMEBUFFER,screenFbo);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,screenTex,0);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,screenDepth);});readFb=drawFb=screenFbo;U;}
@@ -225,7 +227,7 @@ E(BindFramebuffer,bindFramebuffer) E(CheckFramebufferStatus,checkFramebufferStat
 E(TexImage2D,_texImage2D) E(TexImage3D,_texImage3D) E(TexSubImage2D,_texSubImage2D) E(TexSubImage3D,_texSubImage3D) E(CompressedTexSubImage2D,compressedTexSubImage2D) E(CompressedTexSubImage3D,compressedTexSubImage3D) E(ReadPixels,readPixels) E(ShaderSource,shaderSource) E(GetShaderInfoLog,getShaderInfoLog) E(GetProgramInfoLog,getProgramInfoLog) E(GetShaderParameter,getShaderParameter) E(GetProgramParameter,getProgramParameter) E(GetShaderSource,getShaderSource) E(GetAttribLocation,getAttribLocation) E(BindAttribLocation,bindAttribLocation) E(GetUniformBlockIndex,getUniformBlockIndex) E(GetActiveUniformBlockParameter,getActiveUniformBlockParameter) E(GetUniformLocation,getUniformLocation) E(GetActiveAttrib,getActiveAttrib) E(GetActiveUniform,getActiveUniform) E(TransformFeedbackVaryings,transformFeedbackVaryings)
 E(Uniform1i,uniform1i) E(Uniform1ui,uniform1ui) E(Uniform1f,uniform1f) E(Uniform2f,uniform2f) E(Uniform3f,uniform3f) E(Uniform4f,uniform4f) E(Uniform1fv,uniform1fv) E(Uniform2fv,uniform2fv) E(Uniform3fv,uniform3fv) E(Uniform4fv,uniform4fv) E(UniformMatrix2fv,uniformMatrix2fv) E(UniformMatrix3fv,uniformMatrix3fv) E(UniformMatrix4fv,uniformMatrix4fv)
 E(GetQueryParameter,getQueryParameter) E(FenceSync,fenceSync) E(ClientWaitSync,clientWaitSync) E(DeleteSync,deleteSync) E(GetSyncParameter,getSyncParameter) E(GetError,getError) E(GetParameter,getParameter) E(GetInternalformatParameter,getInternalformatParameter)
-E(Enablei,enableiOES) E(Disablei,disableiOES) E(BlendEquationi,blendEquationiOES) E(BlendFunci,blendFunciOES) E(BlendEquationSeparatei,blendEquationSeparateiOES) E(BlendFuncSeparatei,blendFuncSeparateiOES) E(ColorMaski,colorMaskiOES) E(ClipControl,clipControlEXT) E(Resize,_resize)
+E(Enablei,enableiOES) E(Disablei,disableiOES) E(BlendEquationi,blendEquationiOES) E(BlendFunci,blendFunciOES) E(BlendEquationSeparatei,blendEquationSeparateiOES) E(BlendFuncSeparatei,blendFuncSeparateiOES) E(ColorMaski,colorMaskiOES) E(ClipControl,clipControlEXT) E(Resize,_resize) E(Place,_place)
 };
 static const struct{const char*n;unsigned v;} constants[]={
 #include "glconst.inc"
@@ -264,13 +266,13 @@ void glPresent(unsigned target,int w,int h){
  glGetIntegerv(GL_CURRENT_PROGRAM,&prog);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ACTIVE_TEXTURE,&unit);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&rd);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&dr);glGetIntegerv(GL_VIEWPORT,vp);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
  static const GLenum bn[]={GL_BLEND_SRC_RGB,GL_BLEND_DST_RGB,GL_BLEND_SRC_ALPHA,GL_BLEND_DST_ALPHA,GL_BLEND_EQUATION_RGB,GL_BLEND_EQUATION_ALPHA};for(int k=0;k<6;k++)glGetIntegerv(bn[k],bs+k);
  glActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex);glGetIntegerv(GL_SAMPLER_BINDING,&sam);for(int k=0;k<9;k++)was[k]=glIsEnabled(caps[k]),glDisable(caps[k]);
- glColorMask(1,1,1,1);glBindFramebuffer(GL_READ_FRAMEBUFFER,screenFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);glBlitFramebuffer(0,0,shownW,shownH,0,0,w,h,GL_COLOR_BUFFER_BIT,shownW==w&&shownH==h?GL_NEAREST:GL_LINEAR);
+ glColorMask(1,1,1,1);glBindFramebuffer(GL_READ_FRAMEBUFFER,screenFbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);int L=lround(place[0]*w),T=lround(place[1]*h),W=lround(place[2]*w),H=lround(place[3]*h);if(W!=w||H!=h){glClearColor(.063f,.067f,.09f,1);glClear(GL_COLOR_BUFFER_BIT);}glBlitFramebuffer(0,0,shownW,shownH,L,h-T-H,L+W,h-T,GL_COLOR_BUFFER_BIT,shownW==W&&shownH==H?GL_NEAREST:GL_LINEAR);
  if(pageTex){glViewport(0,0,w,h);glUseProgram(pageProg);glBindVertexArray(pageVao);glBindTexture(GL_TEXTURE_2D,pageTex);glBindSampler(0,0);glEnable(GL_BLEND);glBlendEquation(GL_FUNC_ADD);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawArrays(GL_TRIANGLES,0,3);}
  for(int k=0;k<9;k++)was[k]?glEnable(caps[k]):glDisable(caps[k]);
  glBlendEquationSeparate(bs[4],bs[5]);glBlendFuncSeparate(bs[0],bs[1],bs[2],bs[3]);glBindTexture(GL_TEXTURE_2D,tex);glBindSampler(0,sam);glActiveTexture(unit);glUseProgram(prog);glBindVertexArray(vao);glBindFramebuffer(GL_READ_FRAMEBUFFER,rd);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dr);glViewport(vp[0],vp[1],vp[2],vp[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
 }
 // Leaves the context as it was before the first page: none of the game's objects and the state a new one starts with
-void glReset(){
+void glReset(){place[0]=place[1]=0;place[2]=place[3]=1;
  glFinish();glUseProgram(0);glBindVertexArray(0);glBindFramebuffer(GL_FRAMEBUFFER,0);glBindRenderbuffer(GL_RENDERBUFFER,0);glBindTransformFeedback(GL_TRANSFORM_FEEDBACK,0);
  for(GLenum t:{GL_ARRAY_BUFFER,GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,GL_PIXEL_PACK_BUFFER,GL_PIXEL_UNPACK_BUFFER,GL_UNIFORM_BUFFER,GL_TRANSFORM_FEEDBACK_BUFFER})glBindBuffer(t,0);
  const GLuint top=1<<17;pageTex=pageProg=pageVao=0;pageW=pageH=0;for(auto v:stocks)v->clear();queries.clear();for(auto&v:linked)v=0;

@@ -87,5 +87,6 @@ class Audio extends EventTarget{
 const later=f=>setTimeout(f,0)
 let beat=0
 // Once a frame: tells the game which sounds have finished
-export function soundTick(){const o=auEnded();if(o)for(const id of o){const n=live.get(id);live.delete(id);try{n?._over()}catch(e){print('sound: '+e+'\n'+e.stack)}}if(++beat%15===0)for(const n of live.values())if(n instanceof Audio)n._say('timeupdate')}
+G.soundOver=id=>{const n=live.get(id);if(!n)return false;live.delete(id);n._over();return true}
+export function soundTick(){const o=G.framed?null:auEnded();if(o)for(const id of o){const n=live.get(id);if(!n){G.frameSound?.(id);continue}live.delete(id);try{n._over()}catch(e){print('sound: '+e+'\n'+e.stack)}}if(++beat%15===0)for(const n of live.values())if(n instanceof Audio)n._say('timeupdate')}
 Object.assign(G,{AudioContext,webkitAudioContext:AudioContext,AudioNode,AudioParam,AudioBuffer,GainNode,AudioBufferSourceNode,OscillatorNode,ConstantSourceNode,BiquadFilterNode,PannerNode,StereoPannerNode,ConvolverNode,DynamicsCompressorNode,WaveShaperNode,DelayNode,AnalyserNode,PeriodicWave,MediaElementAudioSourceNode,AudioListener,Audio,HTMLAudioElement:Audio})

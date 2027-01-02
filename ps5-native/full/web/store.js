@@ -8,13 +8,14 @@ function disk(name){
  const soon=()=>{if(!due){due=true;setTimeout(()=>due&&put(),1500)}}
  return {now(){if(due)put()},s:{getItem:k=>m.get(String(k))??null,setItem(k,v){v=String(v);if(m.get(String(k))!==v){m.set(String(k),v);soon()}},removeItem(k){if(m.delete(String(k)))soon()},clear(){m.clear();soon()},key:i=>[...m.keys()][i]??null,get length(){return m.size}}}
 }
-const local=disk('local.json')
+const local=!G.framed&&disk('local.json')
 // Keeps through a restart of the title, which asks for it with location.reload
-const session=disk('session.json')
-if(!G.restarted)session.s.clear()
+const session=!G.framed&&disk('session.json')
+if(!G.framed&&!G.restarted)session.s.clear()
 const keys=s=>new Proxy(s,{get:(o,k)=>k in o?o[k]:typeof k==='string'?o.getItem(k)??undefined:undefined,ownKeys:o=>Array.from({length:o.length},(_,i)=>o.key(i)),getOwnPropertyDescriptor:(o,k)=>({value:o.getItem(k),enumerable:true,configurable:true})})
-G.localStorage=keys(local.s);G.sessionStorage=keys(session.s)
-G.saveNow=()=>{local.now();session.now();for(const f of dirty.values())f();dirty.clear()}
+// A page inside the page shares what the page around it keeps
+const up=G.framed?.up;G.localStorage=up?up.localStorage:keys(local.s);G.sessionStorage=up?up.sessionStorage:keys(session.s)
+G.saveNow=()=>{if(up)return up.saveNow();local.now();session.now();for(const f of dirty.values())f();dirty.clear()}
 // ---- IndexedDB, as much of it as the game uses -----
 const open=new Map(),dirty=new Map()
 const request=(f,t)=>{const r={result:undefined,error:null,onsuccess:null,onerror:null};later(()=>{try{r.result=f();r.onsuccess?.({target:r})}catch(e){r.error=e;r.onerror?.({target:r,preventDefault(){}})}t?.done()});t&&t.wait++;return r}
@@ -46,3 +47,4 @@ G.indexedDB={
  },
  deleteDatabase(name){return request(()=>{open.delete(name);writeSave('db-'+name.replace(/[^\w-]/g,'_')+'.bin','')})}
 }
+if(up)G.indexedDB=up.indexedDB

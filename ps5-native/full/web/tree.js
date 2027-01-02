@@ -25,8 +25,10 @@ function fire(n,e,capture,phase){
  e.currentTarget=n===G.win?G:n;e.eventPhase=phase||(capture?1:3)
  const L=n._on?.get(e.type)
  if(L)for(const l of L){if(l.c!==!!capture||e._now)continue;if(l.once)n.removeEventListener(e.type,l.f,l.c);guard(()=>typeof l.f==='function'?l.f.call(e.currentTarget,e):l.f.handleEvent(e))}
- if(!capture&&!e._now){const f=(n===G.win?G:n)['on'+e.type];if(typeof f==='function')guard(()=>{if(f.call(e.currentTarget,e)===false)e.preventDefault()})}
+ if(!capture&&!e._now){const f=(n===G.win?G:n)['on'+e.type]||n._a?.has('on'+e.type)&&inline(n,e.type);if(typeof f==='function')guard(()=>{if(f.call(e.currentTarget,e)===false)e.preventDefault()})}
 }
+// Handlers written in the page's own text
+function inline(n,t){const s=n._a.get('on'+t),m=n._in||=new Map();let h=m.get(t);if(!h||h.s!==s)m.set(t,h={s,f:new Function('event',s)});return h.f}
 function guard(f){try{f()}catch(x){console.error(x);if(G.win?._on?.get('error')?.length&&!guard.in){guard.in=true;try{G.win.dispatchEvent(new ErrorEvent('error',{error:x,message:String(x)}))}finally{guard.in=false}}}}
 export class Event{
  constructor(type,o){this.type=String(type);this.bubbles=this.cancelable=this.defaultPrevented=false;if(o)for(const k in o)this[k]=o[k];this.target??=null;this.currentTarget=null;this.timeStamp=clock();this.isTrusted=!!o?.isTrusted}
@@ -42,6 +44,8 @@ G.MouseEvent=class extends Event{constructor(t,o){super(t,o);for(const k of ['cl
 G.PointerEvent=class extends MouseEvent{constructor(t,o){super(t,o);this.pointerId??=1;this.pointerType??='mouse';this.isPrimary??=true}getCoalescedEvents(){return [this]}}
 G.WheelEvent=class extends MouseEvent{};G.TouchEvent=class extends Event{}
 
+// What web/page.js adds: style sheets to rewrite, scripts to run, pages inside the page
+export const hooks={sheet:s=>s,script(){},frame(){},open:false}
 // ---- what goes to the page thread -----
 let out=[],seq=3,version=0
 const SEP='\x01'
@@ -102,7 +106,8 @@ export class Text extends Node{
  constructor(s=''){super(3);this._s=String(s)}
  get nodeName(){return '#text'}
  get data(){return this._s}
- set data(v){v=String(v??'');if(v===this._s)return;this._s=v;if(this._live)emit('X',this._id,clean(v));told(this,{type:'characterData'})}
+ _out(){return clean(this.parentNode?.localName==='style'?hooks.sheet(this._s):this._s)}
+ set data(v){v=String(v??'');if(v===this._s)return;this._s=v;if(this._live)emit('X',this._id,this._out());told(this,{type:'characterData'})}
  get nodeValue(){return this._s}set nodeValue(v){this.data=v}
  get textContent(){return this._s}set textContent(v){this.data=v}
  get length(){return this._s.length}
@@ -115,13 +120,13 @@ function detach(n){
 }
 function down(n,ids){
  ids.push(n._id);live.delete(n._id);n._live=false;n._id=0
- if(n.nodeType===1){const id=n._a.get('id');if(id)unindex(id,n);if(n===focused)focused=null;for(const c of n.childNodes)down(c,ids)}
+ if(n.nodeType===1){const id=n._a.get('id');if(id)unindex(id,n);if(n===focused)focused=null;if(n.localName==='iframe')hooks.frame(n,false);for(const c of n.childNodes)down(c,ids)}
 }
 const index=(id,n)=>{const L=byId.get(id);if(L)L.push(n);else byId.set(id,[n])}
 const unindex=(id,n)=>{const L=byId.get(id);if(!L)return;const i=L.indexOf(n);if(i>=0)L.splice(i,1);if(!L.length)byId.delete(id)}
 function up(n){
  n._live=true;const id=n._id=++seq;live.set(id,n)
- if(n.nodeType===3){emit('T',id,clean(n._s));return}
+ if(n.nodeType===3){emit('T',id,n._out());return}
  const own=n._a.get('id');if(own)index(own,n)
  if(n._sty)n._a.set('style',n._sty.cssText)
  let s='E'+SEP+id+SEP+n.localName+SEP+(n._svg?1:0)
@@ -131,6 +136,7 @@ function up(n){
  for(const c of n.childNodes){up(c);emit('I',c._id,id,0)}
  if(n.localName==='select')pick(n)
  if(n._cv)shown.add(n)
+ if(n.localName==='script')hooks.script(n);else if(n.localName==='iframe')hooks.frame(n,true)
 }
 // What a text field shows: its value, or its prompt in grey while it is empty
 function field(n){const v=String(n._value??n._a.get('value')??''),p=v?'':n._a.get('placeholder')||'';emit('A',n._id,'value',clean(v||p));emit(p?'A':'R',n._id,'data-prompt','')}
@@ -286,8 +292,8 @@ export class Element extends Parent{
    let x=b[12];if(r[0]<b[0])x-=b[0]-r[0];else if(r[0]+r[2]>b[0]+b[8])x+=r[0]+r[2]-b[0]-b[8]
    p._scroll(x,y)}
  }
- animate(){const a=new EventTarget();Object.assign(a,{cancel(){},finish(){},pause(){},play(){},playState:'finished',finished:Promise.resolve()});setTimeout(()=>{a.onfinish?.();a.dispatchEvent(new Event('finish'))});return a}
- getAnimations(){return []}
+ animate(k,o){return new Animation(this,k,o)}
+ getAnimations(){return [...moving].filter(a=>a.effect.target===this)}
  get hidden(){return this._a.has('hidden')}set hidden(v){if(v)this._set('hidden','');else this.removeAttribute('hidden')}
  get disabled(){return this._a.has('disabled')}set disabled(v){if(v)this._set('disabled','');else this.removeAttribute('disabled')}
  get tabIndex(){const t=this._a.get('tabindex');return t!=null?+t:/^(button|input|select|textarea|a|summary)$/.test(this.localName)?0:-1}set tabIndex(v){this._set('tabindex',String(v))}
@@ -325,7 +331,8 @@ class Field extends HTMLElement{
  get value(){return String(this._value??(this.localName==='textarea'?this.textContent:this._a.get('value')??(/checkbox|radio/.test(this.type)?'on':'')))}
  set value(v){v=String(v??'');if(this.type==='range'){const lo=+(this.min||0),hi=+(this.max||100);v=String(Math.max(lo,Math.min(hi,+v||0)))}if(v===this._value)return;this._value=v;if(this._live)field(this);this.selectionStart=this.selectionEnd=v.length}
  get valueAsNumber(){return parseFloat(this.value)}set valueAsNumber(v){this.value=v}
- get defaultValue(){return this._a.get('value')??''}
+ get defaultValue(){return this._a.get('value')??''}set defaultValue(v){this._set('value',String(v));if(this._live&&this._value==null)field(this)}
+ get defaultChecked(){return this._a.has('checked')}set defaultChecked(v){if(v)this._set('checked','');else this._a.delete('checked')}
  get checked(){return this._ck??this._a.has('checked')}
  set checked(v){v=!!v;if(v===this.checked)return;this._ck=v;if(v&&this.type==='radio')for(const r of (this.closest('form')||document).querySelectorAll('input[type=radio]'))if(r!==this&&r.name===this.name)r.checked=false;if(this._live)emit(v?'A':'R',this._id,'checked','')}
  select(){}setSelectionRange(){}setCustomValidity(){}checkValidity(){return true}reportValidity(){return true}
@@ -364,6 +371,49 @@ class Document extends Parent{
  exitPointerLock(){}exitFullscreen(){return Promise.resolve()}execCommand(){return false}
 }
 export class SVGElement extends Element{get className(){return {baseVal:this._a.get('class')||''}}}
+// ---- animations that scripts ask for: numbers inside the values move, the rest switches half way -----
+const moving=new Set(),NUM=/-?\d*\.?\d+(?:e-?\d+)?/g
+const curves={linear:null,ease:[.25,.1,.25,1],'ease-in':[.42,0,1,1],'ease-out':[0,0,.58,1],'ease-in-out':[.42,0,.58,1]}
+function easing(s){
+ s=String(s||'linear').trim();const st=/^steps\((\d+)/.exec(s);if(st)return x=>Math.floor(x*st[1])/st[1]
+ const b=s.startsWith('cubic-bezier')?s.match(NUM).map(Number):curves[s];if(!b)return x=>x
+ const at=(a,c,t)=>((1-3*c+3*a)*t+3*c-6*a)*t*t+3*a*t
+ return x=>{if(x<=0||x>=1)return x<=0?0:1;let lo=0,hi=1;for(let i=0;i<22;i++){const m=(lo+hi)/2;if(at(b[0],b[2],m)<x)lo=m;else hi=m}return at(b[1],b[3],(lo+hi)/2)}
+}
+function mix(a,b,x){
+ if(a===b)return a;const p=String(a).match(NUM),q=String(b).match(NUM)
+ if(!p||!q||p.length!==q.length||String(a).replace(NUM,'#')!==String(b).replace(NUM,'#'))return x<.5?a:b
+ let i=0;return String(a).replace(NUM,()=>{const v=+p[i]+(q[i]-p[i])*x;i++;return String(Math.round(v*1e4)/1e4)})
+}
+class Animation extends EventTarget{
+ constructor(e,k,o){
+  super();o=typeof o==='number'?{duration:o}:o||{};this.effect={target:e,getTiming:()=>o};this.o={delay:0,duration:0,iterations:1,direction:'normal',fill:'none',...o};this.e=e;this.playState='running';this.playbackRate=1
+  let L;if(Array.isArray(k))L=k.map(f=>({...f}));else{const n=Math.max(...Object.values(k).map(v=>Array.isArray(v)?v.length:1));L=Array.from({length:n},()=>({}));for(const p in k){const v=Array.isArray(k[p])?k[p]:[k[p]];v.forEach((x,i)=>L[v.length===1?n-1:i][p]=x)}}
+  L.forEach((f,i)=>f.offset??=L.length>1?i/(L.length-1):1);this.props=new Map();this.was=new Map()
+  for(const f of L)for(const p in f)if(p!=='offset'&&p!=='easing'&&p!=='composite'){let a=this.props.get(p);if(!a)this.props.set(p,a=[]);a.push({at:f.offset,v:String(f[p]),f:easing(f.easing)})}
+  const rest={transform:'none',opacity:'1',scale:'1',filter:'none',translate:'0px'}
+  for(const [p,a] of this.props){const now=()=>e.style[p]||e.style.getPropertyValue(dash(p))||rest[p]||css(e,dash(p));if(a[0].at>0)a.unshift({at:0,v:now(),f:x=>x});if(a[a.length-1].at<1)a.push({at:1,v:now(),f:x=>x})}
+  this.ease=easing(this.o.easing);this.finished=new Promise(ok=>this.ok=ok);this.finished.catch?.(()=>{});this.t0=null;moving.add(this)
+ }
+ get currentTime(){return this.t||0}set currentTime(v){this.t=v;this.t0=null;this.from=v}
+ put(x){for(const [p,a] of this.props){if(!this.was.has(p))this.was.set(p,this.e.style.getPropertyValue(dash(p)));let i=0;while(i<a.length-2&&x>=a[i+1].at)i++;const A=a[i],B=a[i+1]||A,d=B.at-A.at;this.e.style.setProperty(dash(p),mix(A.v,B.v,A.f(d>0?Math.min(1,Math.max(0,(x-A.at)/d)):1)))}}
+ back(){for(const [p,v] of this.was)this.e.style.setProperty(dash(p),v);this.was.clear()}
+ step(now){
+  if(this.playState!=='running')return
+  this.t0??=now-(this.from||0);this.t=now-this.t0;const o=this.o,d=Math.max(0,+o.duration||0),n=o.iterations,t=this.t-o.delay
+  if(t<0){if(o.fill==='both'||o.fill==='backwards')this.put(this.way(0,0));return}
+  if(!d||t>=d*n){moving.delete(this);this.playState='finished';if(o.fill==='forwards'||o.fill==='both')this.put(this.way(1,Math.ceil(n)-1));else this.back();this.done();return}
+  const i=Math.floor(t/d);this.put(this.way(t/d-i,i))
+ }
+ way(x,i){const D=this.o.direction,r=D==='reverse'||D==='alternate'&&i%2===1||D==='alternate-reverse'&&i%2===0;return this.ease(r?1-x:x)}
+ done(){this.ok(this);setTimeout(()=>{const e=new Event('finish');this.onfinish?.(e);this.dispatchEvent(e)})}
+ cancel(){moving.delete(this);this.back();this.playState='idle';this.oncancel?.()}
+ finish(){if(this.playState==='finished')return;this.from=this.o.delay+this.o.duration*this.o.iterations;this.t0=null;this.playState='running';this.step(0)}
+ pause(){this.from=this.t||0;this.t0=null;this.playState='paused'}play(){if(this.playState==='finished')this.from=0,this.t0=null;this.playState='running';moving.add(this)}
+ reverse(){const D=this.o.direction;this.o.direction=D==='reverse'?'normal':'reverse';this.play()}commitStyles(){}updatePlaybackRate(){}
+}
+G.Animation=Animation
+export const animate=t=>{for(const a of [...moving])if(a.e._live)a.step(t);else moving.delete(a)}
 // ---- reading HTML -----
 const ENT={amp:'&',lt:'<',gt:'>',quot:'"',nbsp:'\xa0',apos:"'",times:'×',middot:'·',hellip:'…',mdash:'—',ndash:'–',rarr:'→',larr:'←',pound:'£',copy:'©'}
 const text=s=>s.includes('&')?s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(m,k)=>k[0]==='#'?String.fromCodePoint(k[1]==='x'||k[1]==='X'?parseInt(k.slice(2),16):+k.slice(1)):ENT[k]??m):s

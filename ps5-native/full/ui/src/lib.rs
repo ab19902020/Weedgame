@@ -46,22 +46,24 @@ pub unsafe extern "C" fn cv_ink(c:&mut Canvas,stroke:bool,r:*const RefCell<Ramp>
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cv_ramp_free(r:*const RefCell<Ramp>){unsafe{drop(Rc::from_raw(r))}}
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn page_start(css:*const u8,n:usize,files:*const u8,k:usize,w:u32,h:u32){unsafe{page::start(text(css,n).into(),text(files,k).into(),w,h)}}
+pub unsafe extern "C" fn page_start(page:u32,into:u32,css:*const u8,n:usize,files:*const u8,k:usize,url:*const u8,u:usize,w:u32,h:u32){unsafe{page::start(page,into,text(css,n).into(),text(files,k).into(),text(url,u).into(),w,h)}}
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn page_ops(s:*const u8,n:usize){page::ops(unsafe{text(s,n)}.into())}
+pub extern "C" fn page_stop(page:u32){page::stop(page)}
 #[unsafe(no_mangle)]
-pub extern "C" fn page_size(w:u32,h:u32){page::size(w,h)}
+pub unsafe extern "C" fn page_ops(page:u32,s:*const u8,n:usize){page::ops(page,unsafe{text(s,n)}.into())}
 #[unsafe(no_mangle)]
-pub extern "C" fn page_canvas(id:u32,c:&mut Canvas){page::canvas(id,c)}
+pub extern "C" fn page_size(page:u32,w:u32,h:u32){page::size(page,w,h)}
 #[unsafe(no_mangle)]
-pub extern "C" fn page_frame(now:f64){page::frame(now)}
+pub extern "C" fn page_canvas(page:u32,id:u32,c:&mut Canvas){page::canvas(page,id,c)}
 #[unsafe(no_mangle)]
-pub extern "C" fn page_box(id:u32,out:&mut [f64;14]){*out=page::boxes(id)}
+pub extern "C" fn page_frame(page:u32,now:f64){page::frame(page,now)}
 #[unsafe(no_mangle)]
-pub extern "C" fn page_at(x:f64,y:f64)->u32{page::at(x,y)}
+pub extern "C" fn page_box(page:u32,id:u32,out:&mut [f64;14]){*out=page::boxes(page,id)}
+#[unsafe(no_mangle)]
+pub extern "C" fn page_at(page:u32,x:f64,y:f64)->u32{page::at(page,x,y)}
 /// Writes the value to out and returns its length
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn page_style(id:u32,s:*const u8,n:usize,out:*mut u8,cap:usize)->usize{unsafe{let v=page::style(id,text(s,n).into());let k=v.len().min(cap);std::ptr::copy_nonoverlapping(v.as_ptr(),out,k);k}}
+pub unsafe extern "C" fn page_style(page:u32,id:u32,s:*const u8,n:usize,out:*mut u8,cap:usize)->usize{unsafe{let v=page::style(page,id,text(s,n).into());let k=v.len().min(cap);std::ptr::copy_nonoverlapping(v.as_ptr(),out,k);k}}
 /// Calls back with a new picture of the page, if there is one
 #[unsafe(no_mangle)]
 pub extern "C" fn page_take(go:extern "C" fn(*const u8,u32,u32,u32,u32)){if let Some(p)=page::take(){page::runs(&p,|a,b|go(p.2.as_ptr(),p.0,p.1,a,b));page::give(p.2)}}

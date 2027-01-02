@@ -25,11 +25,12 @@ G.Blob=class{
  async text(){return decodeUTF8(this.bytes.buffer)}
  stream(){return {pipeThrough:stream=>stream.decode(this.bytes.buffer)}}
 }
-G.DecompressionStream=class{constructor(k){if(k!=='deflate')throw Error(k)}decode(b){return inflate(b)}}
+G.DecompressionStream=class{constructor(k){if(k!=='deflate'&&k!=='gzip')throw Error(k)}decode(b){return inflate(b)}}
 G.Headers=class extends Map{constructor(o){super(Object.entries(o||{}))}append(k,v){this.set(k,v)}}
 G.Request=class{constructor(u,o){this.url=String(u);Object.assign(this,o)}}
 G.Response=class{
- constructor(b,o={}){this.data=b;this.status=o.status||200;this.ok=this.status>=200&&this.status<300;this.headers=new Headers(o.headers);this.body=null}
+ constructor(b,o={}){this.data=b;this.status=o.status||200;this.ok=this.status>=200&&this.status<300;this.headers=new Headers(o.headers)}
+ get body(){let left=this.data;return left==null?null:{getReader:()=>({read:async()=>{const value=left&&new Uint8Array(left);left=null;return value?{done:false,value}:{done:true}},cancel(){}}),pipeThrough:s=>new Blob([left]).stream().pipeThrough(s)}}
  async arrayBuffer(){return this.data}
  async text(){return decodeUTF8(this.data)}
  async json(){return JSON.parse(await this.text())}
@@ -57,13 +58,14 @@ G.picture=async u=>{
  return {width,height,data:new Uint8Array(data)}
 }
 G.ImageBitmap=class{constructor(p){Object.assign(this,p)}close(){this.data=null}}
+G.MessageChannel=class{constructor(){const a={postMessage:d=>setTimeout(()=>b.onmessage?.({data:d})),close(){},start(){}},b={postMessage:d=>setTimeout(()=>a.onmessage?.({data:d})),close(){},start(){}};this.port1=a;this.port2=b}}
 G.WorkerGlobalScope=class{}
 const workers=new Map()
 G.Worker=class{
- constructor(url){
-  url=String(url);let code=null
+ constructor(url,o){
+  url=String(url).replace(/^https:\/\/county\.local\//,'');let code=null
   if(urls.has(url))code=decodeUTF8(urls.get(url).bytes)
-  this.id=workerStart(code?'':'www/'+url.split('?')[0],code||'');workers.set(this.id,this)
+  this.id=workerStart(code?'':'www/'+url.split('?')[0],code||'',o?.type==='module');workers.set(this.id,this)
  }
  postMessage(d){workerPost(this.id,d)}
  terminate(){workerStop(this.id);workers.delete(this.id)}
