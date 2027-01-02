@@ -73,5 +73,18 @@ function paint14(m, path) {
 }
 function qdt() {`)
  put('e.associations.set(d,{materials:t}),n.extensions&&Pb(i,d,n),d','e.associations.set(d,{materials:t}),n.extensions&&Pb(i,d,n),paint14(d,e.options.path)')
+ // Glass let the wall behind it through: brown boards in the panes
+ put('color:1715256,roughness:.08,metalness:.8,transparent:true,depthWrite:false,opacity:.62,side:Ot','color:6521227,roughness:.1,metalness:.82,side:Ot')
+ // A buyable house stood round the map's own house on that plot, and the two came out through one another: half a window frame here, a ledge there. The map's is put away while
+ // the other is drawn, with the same hide and show that falling buildings use
+ put('_despawnInstance(t){let e=this.instances.get(t);',`hide14(t,n,on){const c=this.G.crumble,T=this.G.tiles;if(!c||!T?.buildingsNear)return;const L=n.put14||=[];
+  for(let k=L.length-1;k>=0;k--){const q=L[k],live=q.saved&&T.tiles.get(q.tile.key)===q.tile&&q.tile.buildingGeo===q.geo;if(!live)L.splice(k,1);else if(!on){c.show(q);L.splice(k,1)}}
+  if(!on||!n.shell||t.coastal)return;
+  T.buildingsNear(t.x,t.z,Math.max(t.W,t.D)/2+2,(P,u,f)=>{if(f<3||L.some(q=>q.P===P&&q.s===u)||c.of(P,u))return;let x=0,z=0;for(let b=0;b<f;b++)x+=P[(u+b)*2],z+=P[(u+b)*2+1];x=x/f-t.x;z=z/f-t.z;
+   if(Math.abs(x*t.ax[0]+z*t.ax[1])>t.W*.45||Math.abs(x*t.ay[0]+z*t.ay[1])>t.D*.45)return;const q=c.part(P,u);if(!q)return;q.geo=q.tile.buildingGeo;c.hide(q);L.push(q)})}
+_despawnInstance(t){let e=this.instances.get(t);e&&this.hide14(UA(t),e,false);`)
+ put('n<xKt?this._spawnInstance(i):','n<xKt?(this._spawnInstance(i),this.instances.has(i.id)&&this.hide14(i,this.instances.get(i.id),!this.G.interiors?.byId?.get(i.siteId)?.razed)):')
+ put('raze(t,e,at58){let s=this.G,','raze(t,e,at58){const h14=this.G.homes14;if(h14)for(const[k,v]of h14.instances)if(v.put14?.some(q=>q.P===t.P&&q.s===t.s))h14.hide14(UA(k),v,false);let s=this.G,')
+ put('this.homes=Vk.map(e=>({...e}))','t.homes14=this,this.homes=Vk.map(e=>({...e}))')
  put('function wKt(o14){','function wKt(o14){return paint14(wKt14(o14),"assets/homes/")}function wKt14(o14){')
  return src}

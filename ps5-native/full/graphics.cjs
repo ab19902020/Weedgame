@@ -15,6 +15,18 @@ module.exports=src=>{
  put('return at(u0.x,u0.y).mul(w0.x.mul(w0.y))',`if(globalThis.shafts14){const a=T.interleavedGradientNoise(T.screenCoordinate.xy).mul(6.2831853).toVar(),w=px.mul(n.x.mul(.0004).clamp(1,1.6)).toVar(),s=T.float(0).toVar();
   for(let i=0;i<12;i++){const v=T.vogelDiskSample(T.int(i),T.int(12),a).mul(w);s.addAssign(at(c.x.add(v.x),c.y.add(v.y)))}return s.div(12)}
  return at(u0.x,u0.y).mul(w0.x.mul(w0.y))`)
+ // Light that has bounced once: what the sun has lit gives some of its colour to what stands beside it, brick to pavement, grass to a white wall. Sixteen looks round
+ // every point within four metres, each asking whether the two surfaces face one another; 0.4 of the size a side, then smoothed along surfaces only
+ put('if(o14.Q.get("contact")!=="0")x=x.mul(contact58(d,i));',`let bounce=null;if(t.shafts&&u&&o14.Q.get("bounce")!=="0"){const T=ae.TSL,inv=T.uniform(i.projectionMatrixInverse),P0=T.uniform(i.projectionMatrix),at=v=>T.getViewPosition(v,d.sample(v).r,inv),nor=v=>u.sample(v).xyz.mul(2).sub(1).normalize();
+  bounce=Vw(T.Fn(()=>{const v=T.screenUV,o=T.vec3(0).toVar(),dp=d.sample(v).r.toVar(),p=T.getViewPosition(v,dp,inv).toVar();T.If(dp.lessThan(.99999).and(p.z.greaterThan(-70)),()=>{
+   const n=nor(v).toVar(),rad=T.min(T.float(.3),P0.element(1).element(1).mul(2).div(p.z.negate())).toVar(),turn=T.interleavedGradientNoise(T.screenCoordinate.xy).mul(6.2831853).toVar(),asp=T.screenSize.y.div(T.screenSize.x);
+   for(let k=0;k<16;k++){const q=T.vogelDiskSample(T.int(k),T.int(16),turn).mul(rad),w=v.add(T.vec2(q.x.mul(asp),q.y)).toVar(),s=at(w).sub(p).toVar(),l2=s.dot(s).add(.05).toVar(),way=s.div(l2.sqrt()).toVar();
+    const k1=n.dot(way).sub(.06).max(0),k2=nor(w).dot(way).negate().max(0),near=T.smoothstep(18,6,l2),seen=T.step(0,w.x).mul(T.step(w.x,1)).mul(T.step(0,w.y)).mul(T.step(w.y,1));
+    o.addAssign(h.sample(w).level(0).rgb.min(3).mul(k1.mul(k2).mul(near).mul(seen)))}
+   o.mulAssign(T.smoothstep(70,40,p.z.negate()).mul(.22))});return T.vec4(o,1)})(),null,null,{resolutionScale:.4*r,type:Fn,depthBuffer:false});
+  const q=T.vec2(3.2).div(T.screenSize),D0=T.getViewPosition(ld,d.r,inv).z,sum=T.Fn(()=>{const c=T.vec3(0).toVar(),m=T.float(.0001).toVar(),z0=D0.toVar();for(const[X,Y]of[[0,0],[1,.4],[-.4,1],[-1,-.4],[.4,-1],[2,-1.2],[1.2,2],[-2,1.2],[-1.2,-2]]){const w=ld.add(q.mul(T.vec2(X,Y))),g=T.exp(at(w).z.sub(z0).abs().mul(-6).div(z0.abs().mul(.04).add(1)));c.addAssign(bounce.sample(w).rgb.mul(g));m.addAssign(g)}return c.div(m)})();
+  const own=h.rgb.div(h.rgb.dot(H(.2126,.7152,.0722)).add(.12));if(o14.Q.get("bounce")==="only")x=sum.mul(2);else x=x.add(sum.mul(own.clamp(0,1.6)))}
+  if(o14.Q.get("contact")!=="0")x=x.mul(contact58(d,i));`)
  // Light shafts: from every point a walk towards the sun over the picture, adding up how much open sky is on the way. A quarter of the size a side, then smoothed
  put('{let N=x;x=Ue(()=>{let I=N.toVar(),L=ld.sub(.5)',`let shaft=null;if(t.shafts&&o14.Q.get("shafts")!=="0"){const T=ae.TSL,at=sunAt14,k=sunK14;
   shaft=Vw(T.Fn(()=>{const v=T.screenUV,o=T.float(0).toVar();T.If(k.greaterThan(.003),()=>{const go=at.sub(v).toVar(),far=go.mul(T.vec2(1.78,1)).length().toVar(),st=go.mul(T.min(T.float(1),T.float(.62).div(far.max(.001)))).div(20).toVar(),p=v.add(st.mul(T.interleavedGradientNoise(T.screenCoordinate.xy))).toVar();
@@ -23,7 +35,7 @@ module.exports=src=>{
   const q=T.vec2(4).div(T.screenSize);let sum=null;for(const [X,Y] of [[-.9,-.4],[.4,-.9],[.9,.4],[-.4,.9]]){const g=shaft.sample(ld.add(q.mul(T.vec2(X,Y)))).r;sum=sum?sum.add(g):g}
   x=x.add(H(Z.sunCol).mul(sum.mul(.25)).mul(k))}
   {let N=x;x=Ue(()=>{let I=N.toVar(),L=ld.sub(.5)`)
- put('b&&(b.resolutionScale=(t.ssr.scale??.5)*N))}','b&&(b.resolutionScale=(t.ssr.scale??.5)*N),shaft&&shaft.setResolutionScale(.25*N))}')
+ put('b&&(b.resolutionScale=(t.ssr.scale??.5)*N))}','b&&(b.resolutionScale=(t.ssr.scale??.5)*N),shaft&&shaft.setResolutionScale(.25*N),bounce&&bounce.setResolutionScale(.4*N))}')
  // Where the sun is in the picture, and how strong its shafts are: a low sun, little cloud and some mist make the most of them
  put('function contact58(depth,cam){','var sunAt14=ae.TSL.uniform(new ae.Vector2(.5,.5)),sunK14=ae.TSL.uniform(0),sunV14=new ae.Vector3;function contact58(depth,cam){')
  put('con58.value.copy(Z.sunDir.value).normalize()',`{sunV14.copy(Z.sunDir.value).normalize();const e=sunV14.y;sunV14.transformDirection(B.matrixWorldInverse);const z=-sunV14.z;if(z>.05){const P=B.projectionMatrix.elements;sunAt14.value.set(.5+.5*P[0]*sunV14.x/z,.5-.5*P[5]*sunV14.y/z)}
