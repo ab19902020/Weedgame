@@ -9,7 +9,7 @@ sh $F/ui/vendor.sh
 $O/node_modules/.bin/esbuild $F/web/index.js --bundle --platform=browser --format=iife --outfile=$O/run/web.js --log-level=warning
 $O/node_modules/.bin/esbuild $F/web/worker.js --bundle --platform=browser --format=iife --outfile=$O/run/worker-web.js --log-level=warning
 $O/node_modules/.bin/esbuild $F/../parity/runtime/host.js --bundle --platform=browser --format=iife --outfile=$O/run/node-host.cjs --log-level=warning
-(cd $O/run && node $F/prepare.cjs $W && { [ -s cache/bake.json ] || (cp $F/capture.cjs . && node capture.cjs $W | tail -2); })
+(cd $O/run && node $F/prepare.cjs $W && { [ -s cache/bake.json ] || { cp $F/capture.cjs . && node capture.cjs $W | tail -2 && node $F/prepare.cjs $W; }; })
 WASM='-DWASM_RT_USE_MMAP=0 -DWASM_RT_MEMCHECK_BOUNDS_CHECK=1 -DWASM_RT_TRAP_HANDLER=wasmTrap -DWASM_RT_MAX_CALL_STACK_DEPTH=2000'
 if [ ! -s $O/wasm/libwasm.a ]||[ $F/wasm.cjs -nt $O/wasm/libwasm.a ]; then rm -rf $O/wasm;node $F/wasm.cjs $W $O/wasm;(cd $O/wasm;ls *.c|xargs -P4 -I{} gcc -O2 -w $WASM -c {});ar rcs $O/wasm/libwasm.a $O/wasm/*.o; fi
 sh $F/opus.sh $O/opus-host cc

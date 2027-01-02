@@ -22,8 +22,8 @@ for(const [from,to] of [
  ['let f=e.route(e.startNode(a[u]),e.endNode(a[d-1]));f?l.push(...f):h()','let f=bake("bus"+e.startNode(a[u])+","+e.endNode(a[d-1]),()=>e.route(e.startNode(a[u]),e.endNode(a[d-1])));f?l.push(...f):h()'],
  ['this.tmp=[0,0,0,0,0],this.buildLinks()}','this.tmp=[0,0,0,0,0];const B=bake("links",()=>{this.buildLinks();return {n:this.linkCount,l:[...this.links]}});this.linkCount=B.n;this.links=new Map(B.l)}']
 ]){if(src.split(from).length!==2)throw Error('dev-87 bake point mismatch: '+from.slice(0,60));src=src.replace(from,()=>to)}
-// Shader building: two small functions the console runs natively (src/hot.cpp), proved equal by tests/hot.js
-for(const [from,to,body] of [['function UW(o14,t=0){','{return hotHash(o14,t)}','let e=3735928559^t'],['_getChildren(t=new Set){','{return hotChildren(this,t)}','let e=[];t.add(this)']]){
+// Shader building: two small functions the console runs natively (src/hot.cpp), proved equal by tests/hot.js. The capture runs in Node without them
+if(cache)for(const [from,to,body] of [['function UW(o14,t=0){','{return hotHash(o14,t)}','let e=3735928559^t'],['_getChildren(t=new Set){','{return hotChildren(this,t)}','let e=[];t.add(this)']]){
  const i=src.indexOf(from);if(i<0||src.indexOf(from,i+1)>=0||!src.startsWith(body,i+from.length))throw Error('dev-87 shader helper mismatch: '+from)
  let k=i+from.length,d=1;while(d){const ch=src[k++];if(ch==='{')d++;else if(ch==='}')d--}
  src=src.slice(0,i+from.length-1)+to+src.slice(k)
