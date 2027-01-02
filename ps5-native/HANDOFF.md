@@ -1,10 +1,10 @@
 # Agent handoff for dev-87 PS5 parity
 
-**[Preview 10](parity/README.md) runs dev-87 vehicle dynamics in QuickJS with gear, RPM and grip feedback.** Run `python3 ps5-native/assemble10.py /tmp/rtc10` from the branch root for PPSA99196. Optionally append the path to an existing PPSA99195 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
+**[Preview 11](parity/README.md) adds dev-87 ground contact, jumps, chase camera and traffic impact response.** Run `python3 ps5-native/assemble11.py /tmp/rtc11` from the branch root for PPSA99197. Optionally append the path to an existing PPSA99196 folder. The result is a verified application directory. This release has no signed installer PKG. Preserve Android and earlier releases.
 
-Check /download0/rtc-wgpu10.log on hardware. Verify title boot, audio device, free roam, phone navigation, station resume after entering the car, pedestrian greetings, Swarm, tile streaming and frame times. Measure heap usage with the resident 106 MB audio bank. Test low memory and long drives before expanding audio coverage. All current gameplay results are Linux only.
+Check /download0/rtc-wgpu11.log on hardware. Verify title boot, audio device, free roam, phone navigation, station resume after entering the car, pedestrian greetings, Swarm, tile streaming and frame times. Measure heap usage with the resident 106 MB audio bank. Test low memory and long drives before expanding audio coverage. All current gameplay results are Linux only.
 
-Next focus on dev-87 vehicle contacts and suspension. Compare collision shapes, parked cars, traffic impulses, terrain pose and camera movement to original gameplay. The four-wheel force integrator is active but the contact solver still uses raster walls. The original main loop and interface are still absent from the packaged title.
+Next verify console frame times in busy junctions. Track traffic across tile changes and after exiting a damaged car. Active traffic follows short lane samples. Address discontinuities and the estimated lane velocity before integrating parked vehicles and traffic signals. Walls still use raster collision. The original main loop and interface are still absent from the packaged title.
 
 Start from ps5-parity-dev87 at the latest commit. Preserve earlier previews. Branch off this work for parallel changes and coordinate before merging. Follow the root AGENTS.md and use [skip ci] for development commits. Keep credentials, SDK installations and test saves local.
 

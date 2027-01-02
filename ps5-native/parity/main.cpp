@@ -53,6 +53,11 @@ static void draw(Mesh m,int type,Point p={},float y=0,float a=0,float stride=0){
  check(ncalls<512,"draw count");
  commands[ncalls++]={m.resource,{eye[0],eye[1],eye[2],eye[3],p.x,y,p.z,a,actors[0],actors[1],actors[2],actors[3],float(type),stride,dark,tilt}};
 }
+static void damage11(const float *d){
+ auto pack=[](float a,float b){return roundf(a*1023)*1024+roundf(b*1023);};
+ commands[ncalls-1].data[8]=pack(d[0],d[1]);
+ commands[ncalls-1].data[9]=pack(d[2],d[3]);
+}
 #include "infected.hpp"
 #include "atlas.hpp"
 #include "hud.hpp"
@@ -64,13 +69,14 @@ static void frame(Game&g){
  bool night=g.mode==3?sw.hour>=20||sw.hour<6:g.night;
  dark=(night?-1.f:1.f)*(1+zoom);
  tilt=g.pitch-gun.kick;
- if(g.camera!=2&&!sight)tilt+=.18f;
- Point cam=g.player;float d=g.camera==2||sight?0:(g.driving?7:4.8f)+(g.camera==1?4:0);
+ if(g.camera!=2&&!sight)tilt+=g.driving?g.chaseTilt:.18f;
+ float focusY=g.driving?(g.camera==2?g.carY+1.25f:g.chaseY):ground(g.player)+g.eyeHeight();
+ Point cam=g.player;float d=g.camera==2||sight?0:(g.driving?g.chaseDist:4.8f)+(g.camera==1?4:0);
  for(float i=.25f;i<d;i+=.25f){
-  Point t=offset(g.player,g.yaw,-i*cosf(tilt));if(!clearAt(t,0)||ground(t)>ground(g.player)+g.eyeHeight()+i*sinf(tilt)-.2f)break;cam=t;
+  Point t=offset(g.player,g.yaw,-i*cosf(tilt));if(!clearAt(t,0)||ground(t)>focusY+i*sinf(tilt)-.2f)break;cam=t;
  }
  actors[0]=g.vehicle.x;actors[1]=g.vehicle.z;actors[2]=g.player.x;actors[3]=g.player.z;
- eye[0]=cam.x;eye[1]=ground(g.player)+g.eyeHeight()+distance(cam,g.player)*tanf(tilt);eye[2]=cam.z;eye[3]=g.yaw;
+ eye[0]=cam.x;eye[1]=focusY+distance(cam,g.player)*tanf(tilt);eye[2]=cam.z;eye[3]=g.yaw;
  draw(marker,16,{},0,0,g.phase);
  if(sight){
   float drop=gun.loading>0?sinf(3.141593f*gun.loading/gun.spec().reload):0;
@@ -80,9 +86,12 @@ static void frame(Game&g){
   Point o={float(t.key.x*256),float(t.key.z*256)};
   draw(t.mesh,0,o);draw(t.extra,12,o);
  }
- if(g.mode!=3&&(!g.driving||g.camera!=2))draw(cars[g.model],8,g.vehicle,ground(g.vehicle)+.035f,g.heading);
+ if(g.mode!=3&&(!g.driving||g.camera!=2)){
+  float angles=roundf(fmaxf(-1,fminf(1,g.nose))*1024+1024)*2048+roundf(fmaxf(-.99f,fminf(.99f,g.bank))*1024+1024);
+  draw(cars[g.model],8,g.vehicle,g.carY+.035f,g.heading,angles);damage11(g.dents);
+ }
  if(!g.driving&&!sight&&g.camera!=2&&!g.title&&!g.mapOpen){rig.upload();draw(cal,14,g.player,ground(g.player)+.025f,g.yaw+rig.turn+3.14159f);}
- for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle);}
+ for(int i=0;i<nc;i++){auto&a=traffic[i];draw(cars[a.type],8,a.p,ground(a.p)+.05f,a.angle,2098176.f);damage11(wreck[i].dents);}
  for(int i=0;i<np;i++){auto&a=people[i];draw(citizens[a.type],7,a.p,ground(a.p)+.05f,a.angle+3.14159f,a.spin>0?sinf(g.phase*(a.spin>2?11:6)+i):0);}
  if(g.mode>=2&&!g.menu)infected.render(g);
  if(g.mode==3){
@@ -210,7 +219,7 @@ int main(){
  check(rig.pose==2,"sprint");capture("sprint6.ppm");
  g.start();push(0x1000);check(g.driving,"enter");
  for(int i=0;i<120;i++)g.tick(.016f,0,0,0,1,0);
- check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive10.ppm");push(0x100000);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(0x100000);push(0x8000);check(g.waypoint==-1,"clear pin");
+ check(distance(g.player,{-7276.63f,-2393.72f})>10,"drive");capture("drive11.ppm");push(0x100000);check(g.mapOpen,"map");push(64);push(0x200);capture("map4.ppm");push(0x4000);check(!g.mapOpen&&g.waypoint>=0,"pin");capture("pin4.ppm");push(0x100000);push(0x8000);check(g.waypoint==-1,"clear pin");
  push(8);push(32);capture("menu.ppm");push(0x4000);check(g.driving&&g.mode==1,"trial");capture("race.ppm");
  for(int k=0;k<numRaces;k++){
   g.race=k;g.start();auto&r=races[k];

@@ -19,11 +19,18 @@ const body=[
  'const '+part('kht=',',Sht=')+';',
  part('function $w(o14,t=.05)','function Dj('),
  part('function Rut(o14,t){',';',source.indexOf('function Rut(o14,t){'))+';throw Error("Off-road motorcycle input unsupported")}',
- part('function spin45(','function flight44('),
+ part('function spin45(','function flight30('),
+ part('function u$(','function tm('),
+ 'const '+part('FM=',',qA=[')+';',
+ part('const CRD61=','// Loose bodies'),
+ part('function cqt(','var hqt=',base),
  'var '+part('sqt=[0,0,0,0],OM=','function c3(',base),
  part('var GZ=1.13','update(t){',base),
  part('surface(t,e){','gather(t,e){',base),
  part('integrate(t,e,s,i,n){','collide(t,e,s,i,n){',base),
+ part('finish(t,e,s,i){','};function cqt(',base),
+ part('kick(t,e,s,i,n,a,r){','flush(t)',base),
+ part('makeLoose(t){','surface(t,e){',base),
  fs.readFileSync(path.join(__dirname,'drive.js'),'utf8')
 ].join('\n')
 const code='globalThis.drive10=(()=>{'+body+'\n})()'

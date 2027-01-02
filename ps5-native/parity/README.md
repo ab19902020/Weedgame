@@ -1,14 +1,16 @@
-# Run the County • PS5 WGPU Preview 10
+# Run the County • PS5 WGPU Preview 11
 
-Partial port from 1.9.20 dev-87. This is a separate native title, PPSA99196. Test 01 remains PPSA99187. Use your working folder-title workflow. Check that the new ID is unused. Keep assets and sce_module next to eboot.bin. The title reads assets from /app0/assets and the runtime attempts to log to /download0/rtc-wgpu10.log. It does not import, change or persist saves.
+Partial port from 1.9.20 dev-87. This is a separate native title, PPSA99197. Test 01 remains PPSA99187. Use your working folder-title workflow. Check that the new ID is unused. Keep assets and sce_module next to eboot.bin. The title reads assets from /app0/assets and the runtime attempts to log to /download0/rtc-wgpu11.log. It does not import, change or persist saves.
 
-## Driving in Preview 10
+## Driving in Preview 11
 
-Use Triangle beside the vehicle. R2 accelerates, L2 brakes into reverse, the left stick steers and Square applies the handbrake. Hold R2 and Square with steering at low speed to test a donut. The instrument panel shows gear, speed, RPM, tyre slip and low grip. Engine pitch follows revs. See the [Reading host capture](../Driving-10-Linux.jpg).
+Use Triangle beside the vehicle. R2 accelerates, L2 brakes into reverse, the left stick steers and Square applies the handbrake. Hold R2 and Square with steering at low speed to test a donut. The instrument panel shows gear, speed, RPM, tyre slip and low grip. Engine pitch follows revs. See the [Reading host capture](../Driving-11-Linux.jpg).
 
-drive.cjs checks the original app.js Git blob and extracts the ten carpack definitions in model order, stock performance specifications and dev-87 four-wheel functions for engine torque, gears, tyre forces, surface resistance, steering and spin45. It generates a header consumed by QuickJS. drive.js maps the coordinate frame, grade, race flag, controller and raster landcover. The driving code uses the original 120 Hz target step. Surface categories are limited by the native map. The input adapter combines triggers into a signed value. Vehicle entry, the camera and a nine-point wall test are native approximations. The full collision solver, traffic impacts, damage, suspension, jumps, dynamic weather and vehicle upgrades are absent. Physical PS5 performance and controller response remain untested.
+drive.cjs checks the original app.js Git blob and extracts the ten carpack definitions in model order, stock performance specifications and dev-87 four-wheel functions for engine torque, gears, tyre forces, surface resistance, steering and spin45. It generates a header consumed by QuickJS. drive.js maps the coordinate frame, grade, race flag, controller and raster landcover. The driving code uses the original 120 Hz target step. Surface categories are limited by the native map. The input adapter combines triggers into a signed value. The controller now also extracts the original four-wheel ground probes and finish step, flight44, chase44, cqt, pair61 and the impact, crush and tip helpers. The native bridge supplies terrain and nearby lane poses. Vehicles already tracked in free roam can stay within five metres of the player. The shader uses the same tilt and directional dent weights for the body and its shadow. AIRBORNE indicates a jump. DENT reports the largest crush coefficient as a percentage, independent of engine health.
 
-From the repo root run `node ps5-native/parity/tests/drive10.cjs game/www`. For the C++ bridge test, substitute tests/car10.cpp for main.cpp in the host build below. Both tests use float input durations. Compare whole mph, gear and rounded RPM after six seconds. See [test results](tests/driving10.txt) and [host run](tests/host10.txt). The full host run preceded the zero-duration startup guard. The bridge test includes that guard and uses the final generated header.
+The terrain grid approximates the original collision surface. Traffic uses a nominal 8 m/s velocity for contacts, native lane sampling and simplified drag after impact. Wreck state is local and can reset on stream changes or re-entry. The player uses a nine-point raster wall stop. Other vehicle damage, complex collision geometry, per-wheel suspension rendering, persistent repairs, dynamic weather and upgrades remain incomplete. Console performance has not been tested.
+
+Run `node ps5-native/parity/tests/drive10.cjs game/www` and `node ps5-native/parity/tests/contact11.cjs game/www`. For the native test substitute tests/car11.cpp for main.cpp in the host build below. A synthetic ramp climbs four metres, then levels off. A separate test puts a minivan in the sports car's path and checks both damage and displacement. See [results](tests/driving11.txt) and [host run](tests/host11.txt). The Reading screenshot is from normal driving on Linux. It does not show the test fixtures.
 
 ## Phone, radio and street life
 
@@ -57,9 +59,9 @@ L3 toggles crouch on foot. Circle punches and Square kicks. Only infected take m
 
 ## What runs
 
-Preview 10 requires all 6,035 world tiles. The dev-87 worker generated 500,574,981 vertices and 28,637 sign records for the five geometry categories in detail.cjs. The native loader streams a 3 by 3 neighbourhood. Meshes use centimetre quantisation and simplified colours, materials, signs and windows. Terrain, vegetation, collision and elevation still rely in part on the earlier base conversion. Bridge heights may disagree with collision. Loading is synchronous and can stall on crossing a tile boundary. No console performance measurements exist.
+Preview 11 requires all 6,035 world tiles. The dev-87 worker generated 500,574,981 vertices and 28,637 sign records for the five geometry categories in detail.cjs. The native loader streams a 3 by 3 neighbourhood. Meshes use centimetre quantisation and simplified colours, materials, signs and windows. Terrain, vegetation, collision and elevation still rely in part on the earlier base conversion. Bridge heights may disagree with collision. Loading is synchronous and can stall on crossing a tile boundary. No console performance measurements exist.
 * A native wgpu scene streams a 3 by 3 tile neighbourhood from all 6,035 manifest entries. The converter reads the dev-87 road network, heights, tree and lamp samples, paths, land cover, water polygons and building footprints. It uses the worker's polygon triangulation function. The result simplifies materials, bridges, roofs and vegetation. The 206 district spawns use nearby road points. Each original race line also paints a traversable corridor on the simplified terrain.
-* The native menu, minimap, basic time trials, movement, ambient vehicles, damage, walkers and rendering are separate implementations. The trials use all 22 dev-87 route lines and lap counts. There is no opponent AI or economy. Cal, 10 vehicle models, 12 pedestrian models, 11 infected models and the far airliner mesh are imported. Traffic follows short sections with no collision response or junction AI. Characters have limited procedural motion. The audio mixer combines ten effects with the radio and speech bank.
+* The native menu, minimap, basic time trials, movement, ambient vehicles, damage, walkers and rendering are separate implementations. The trials use all 22 dev-87 route lines and lap counts. There is no opponent AI or economy. Cal, 10 vehicle models, 12 pedestrian models, 11 infected models and the far airliner mesh are imported. Traffic follows short sections and lacks full junction AI. Characters have limited procedural motion. The audio mixer combines ten effects with the radio and speech bank.
 * The executable includes QuickJS. It runs the original Incidents87 class extracted directly from dev-87 app.js, with bindings in events.js. This handles timing, escalating pressure, noise, skids and airliner events. Patrol, supply, full physics, flight effects and the original combat system are incomplete. Current outbreak combat is approximate and line-of-sight through buildings is not tested.
 * No Android WebView is running. Story, full phone and HUD, interiors, original saves, multiplayer, complete physics, other sports and activities, full dialogue coverage and the full JS game loop remain unavailable. The new title has not been tested on console.
 
@@ -71,7 +73,7 @@ For a more advanced experiment, see [the live scene test](runtime/README.md). Th
 
 ## Build
 
-The [branch instructions](../README.md) restore Preview 06. Reuse its assets/detail.bin for Preview 10 and rebuild from source below. For recompiling from source, first use the same instructions to generate detail.bin. The 301-tile file from Preview 04 is incompatible. For a new map or a converter change, use a clean cache and rebuild the base map before generating detail.
+The [branch instructions](../README.md) restore Preview 06. Reuse its assets/detail.bin for Preview 11 and rebuild from source below. For recompiling from source, first use the same instructions to generate detail.bin. The 301-tile file from Preview 04 is incompatible. For a new map or a converter change, use a clean cache and rebuild the base map before generating detail.
 
 
 The Rust build used nightly 1.103.0 (6537fe452) with rust-src in a dedicated toolchain. In that copy of library/std/src/sys/fs/unix.rs the FreeBSD initializer was changed to `d_ino: (*entry_ptr).d_fileno as u64,` for FreeBSD 11. The unmodified target specification comes from [Ruffle-Flash-PS5](https://github.com/ZiZc3/Ruffle-Flash-PS5) with the project licence in gpu/TARGET-LICENSE.txt.
@@ -80,14 +82,14 @@ Use a disposable Linux copy of [native-app boilerplate](https://github.com/Black
 
 ```sh
 # For the quickest rebuild extract assets/detail.bin from the PS5 folder.
-export RTC_DETAIL=/absolute/path/to/PPSA99196/assets/detail.bin
+export RTC_DETAIL=/absolute/path/to/PPSA99197/assets/detail.bin
 export PS5_OPENGL_PREFIX=/absolute/path/to/ps5-opengl-sdk-1.0.5/sdk
 export RTC_PAC=/path/to/pacbrew/sysroot/user/homebrew
 export RTC_FONT=/path/to/Inter_700Bold.ttf
 bash ps5-native/parity/build.sh game/www /path/to/disposable-boilerplate /path/to/ps5-opengl-1.0.5
 ```
 
-Output is dist/PPSA99196.zip inside the disposable copy. The test build used assets/www from Run-the-County-1.9.20-dev-87.apk. To reproduce from that APK, extract assets/www and supply that directory as argument one.
+Output is dist/PPSA99197.zip inside the disposable copy. The test build used assets/www from Run-the-County-1.9.20-dev-87.apk. To reproduce from that APK, extract assets/www and supply that directory as argument one.
 
 
 Additional dependencies include Python 3 with NumPy, SciPy and Pillow, FFmpeg, Inter Bold and the QuickJS headers and static library from PacBrew v0.40.2. The test used QuickJS 2026-06-04. See [QuickJS](https://bellard.org/quickjs/) and the dependency licences. CREDITS.txt and the font licence are included with the assets. Map data © OpenStreetMap contributors under ODbL, heights include Environment Agency public sector data. Generic passenger car pack by Comrade1280 and Citizen NPC Pack 1 by 00amza on Sketchfab under CC BY 4.0, converted to vertex colours.
@@ -112,6 +114,6 @@ The audit inflates every tile and checks all 37,307 race samples. The host test 
 
 ## Verified application folder
 
-Run `python3 ps5-native/assemble10.py /tmp/rtc10` from the branch root. To reuse a verified Preview 09, pass its PPSA99195 directory as a second argument. The script combines the unchanged map with the executable and media chunks and verifies all 18 files against CONTENTS10.sha256. The source build also outputs PPSA99196.zip. Keep the folder structure intact. A ZIP is a transport archive. No installer PKG has been produced or tested. The old package08.py targets Preview 08 only.
+Run `python3 ps5-native/assemble11.py /tmp/rtc11` from the branch root. To reuse a verified Preview 10, pass its PPSA99196 directory as a second argument. The script combines the unchanged map with the executable and media chunks and verifies all 18 files against CONTENTS11.sha256. The source build also outputs PPSA99197.zip. Keep the folder structure intact. A ZIP is a transport archive. No installer PKG has been produced or tested. The old package08.py targets Preview 08 only.
 
-Use the [Preview 10 checker](../County-PS5-Check-10.html) only with the ZIP identified in [the release checks](tests/zip10.txt). To check a fresh build, run `python3 ps5-native/check10.py /path/to/PPSA99196.zip /tmp/check10.html`. The archive is a folder transport ZIP. Previous image and ZIP packaging scripts target earlier builds.
+Use the [Preview 11 checker](../County-PS5-Check-11.html) only with the ZIP identified in [the release checks](tests/zip11.txt). To check a fresh build, run `python3 ps5-native/check11.py /path/to/PPSA99197.zip /tmp/check11.html`. The archive is a folder transport ZIP. Previous image and ZIP packaging scripts target earlier builds.

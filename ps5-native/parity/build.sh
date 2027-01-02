@@ -43,9 +43,9 @@ cp "$RTC_PAC/lib/quickjs/libquickjs.a" county/
 cp "$here/main.cpp" county/code/
 cp "$here/compat.c" county/code/
 sed "s/heap_size = 128u/heap_size = 512u/" "$gl/app_heap.c" > county/code/app_heap.c
-sed 's/ps5-opengl.log/rtc-wgpu10.log/g' "$gl/runtime_shims.c" > county/code/runtime_shims.c
+sed 's/ps5-opengl.log/rtc-wgpu11.log/g' "$gl/runtime_shims.c" > county/code/runtime_shims.c
 convert "$www/icon192.png" -resize 512x512! PNG32:county/sys/icon0.png
-sed -e 's/01.000.000/1.000.010/g' -e 's/99005/99196/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY1087/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - WGPU Preview 10/' "$gl/param.json" > county/sys/param.json
+sed -e 's/01.000.000/1.000.011/g' -e 's/99005/99197/g' -e 's/PS5OPENGLTEST001/RUNTHECOUNTY1187/' -e 's/PS5 OpenGL 3.3 Tests/Run the County - WGPU Preview 11/' "$gl/param.json" > county/sys/param.json
 test -f tooling/native/ps5-pie-base.ld || cp tooling/native/ps5-pie.ld tooling/native/ps5-pie-base.ld
 cp "$gl/ps5-pie.ld" tooling/native/
 if grep -q "result.heap_size, std::numeric_limits" tooling/native/sce_module_writer.cpp; then sed -i '/write_u64(result.data, result.heap_size,/s/std::numeric_limits<std::uint64_t>::max()/0x10000000ULL/' tooling/native/sce_module_writer.cpp; fi

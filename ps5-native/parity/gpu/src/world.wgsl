@@ -21,7 +21,21 @@ fn solar(p:vec3f,center:vec3f)->vec3f{
  let plane=vec2f(dot(side,p),dot(up,p))-round(vec2f(dot(side,center),dot(up,center))*grid)/grid;
  return vec3f(plane/60.,.5-dot(light,p-center)/256.);
 }
-fn posed(p:vec3f,k:vec4f)->vec3f{var v=p;
+fn posed(p:vec3f,k:vec4f,packed:vec2f)->vec3f{var v=p;
+ if(k.w!=13.&&k.x==8.&&k.y>0.){
+  let first=floor(packed/1024.);
+  let second=packed-first*1024.;
+  let crush=select(second,first,v.zx<vec2f(0.))/1023.;
+  let end=smoothstep(.7,2.1,abs(v.z))*crush.x;
+  v.z-=sign(v.z)*end*select(.36,.4,v.z<0.);
+  v.y+=end*.1*smoothstep(.15,.7,v.y);
+  v.x-=sign(v.x)*.16*smoothstep(.35,.92,abs(v.x))*crush.y;
+  let hi=floor(k.y/2048.);
+  let pitch=hi/1024.-1.;
+  let roll=(k.y-hi*2048.)/1024.-1.;
+  v=vec3f(rotate(v.xy,-roll),v.z);
+  v=vec3f(v.x,rotate(v.yz,pitch));
+ }
  if(k.w!=13.&&k.x==7.){
   if(abs(v.x)>.31){
    let arm=abs(v.x)-.31;v.x-=sign(v.x)*arm*.75;v.y-=arm*.8;
@@ -32,7 +46,7 @@ fn posed(p:vec3f,k:vec4f)->vec3f{var v=p;
  return v;
 }
 @vertex fn vsShadow(@location(0) p:vec3f,@location(2) eye:vec4f,@location(3) model:vec4f,@location(4) actors:vec4f,@location(5) k:vec4f)->@builtin(position) vec4f{
- var v=posed(p,k);
+ var v=posed(p,k,actors.xy);
  let xz=rotate(v.xz,model.w);
  let pos=vec3f(xz.x,v.y,xz.y)+model.xyz;
  return vec4f(solar(pos,vec3f(actors.z,eye.y,actors.w)),1.);
@@ -58,7 +72,7 @@ fn visibility(sun:vec3f,slope:f32)->f32{
 }
 @vertex fn vs(@builtin(vertex_index) id:u32,@location(0) p:vec3f,@location(1) color:vec4f,@location(2) eye:vec4f,
  @location(3) model:vec4f,@location(4) actors:vec4f,@location(5) k:vec4f)->World{
- var o:World;let v=posed(p,k);
+ var o:World;let v=posed(p,k,actors.xy);
  let xz=rotate(v.xz,model.w);
  o.pos=vec3f(xz.x,v.y,xz.y)+model.xyz;
  o.sun=solar(o.pos,vec3f(actors.z,eye.y,actors.w));

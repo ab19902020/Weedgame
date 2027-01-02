@@ -96,7 +96,7 @@ static void hud(Game&g){
  }
  if(g.menu){
   box(0,0,1920,1080,0x081216,140);box(92,96,930,884,ink);box(92,96,9,884,green);
-  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 10",green);
+  text(151,151,24,"RUN THE COUNTY     /     PS5   /   WGPU 11",green);
   text(147,202,60,"Play");
   const char* label[]={"Mode",g.mode==1?"Route":"Travel to","Vehicle","Time","Start"};
   const char* item[]={modes[g.mode],g.mode==1?races[g.race].name:zones[g.zone].name,g.mode==3?"On foot":garage[g.model],g.mode==3?"Wave cycle":g.night?"Night":"Day","Cross to play"};
@@ -123,7 +123,10 @@ static void hud(Game&g){
    if(g.gear<0)snprintf(line,sizeof line,"R");else snprintf(line,sizeof line,"%d",g.gear);
    centered(1789,901,36,line,ink);
    for(int i=0;i<28;i++)box(1491+i*12,969,9,10,g.revs*28>i*g.limitRPM?(i>=24?0xff784e:green):0x425258);
-   text(1491,983,16,g.slip>.45f?"TYRE SLIP":g.grip<.8f?"LOW GRIP":"AUTOMATIC",g.slip>.45f?0xffab76:0xc5d4d2);
+   text(1491,983,16,g.airborne?"AIRBORNE":g.slip>.45f?"TYRE SLIP":g.grip<.8f?"LOW GRIP":"AUTOMATIC",g.slip>.45f?0xffab76:0xc5d4d2);
+   if(g.damage>.01f){
+    snprintf(line,sizeof line,"DENT  %d%%",int(100*g.damage));text(1720,983,16,line,0xffaa75);
+   }
   }else if(g.mode!=3&&distance(g.vehicle,g.player)<4.2f){box(346,947,353,54,ink,223);text(365,961,22,"Triangle     Enter vehicle",green);}
   box(59,767,253,253,ink,226);
   for(int y=-30;y<=30;y++)for(int x=-30;x<=30;x++){

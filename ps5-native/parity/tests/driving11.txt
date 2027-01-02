@@ -1,0 +1,66 @@
+Model 0 6s mph 49 gear 3 rpm 4739 grass mph 33
+Model 1 6s mph 64 gear 3 rpm 5972 grass mph 37
+Model 2 6s mph 48 gear 3 rpm 4611 grass mph 32
+Model 3 6s mph 47 gear 3 rpm 4550 grass mph 32
+Model 4 6s mph 56 gear 4 rpm 5315 grass mph 48
+Model 5 6s mph 54 gear 3 rpm 5165 grass mph 46
+Model 6 6s mph 53 gear 3 rpm 4991 grass mph 32
+Model 7 6s mph 94 gear 5 rpm 6304 grass mph 48
+Model 8 6s mph 56 gear 4 rpm 5138 grass mph 48
+Model 9 6s mph 51 gear 3 rpm 4841 grass mph 31
+Passed 10 models, 30/60 Hz, reverse, grass, donut, steering symmetry and blocked road
+{
+  hz: 30,
+  air: 40,
+  pitch: 0.19739422478531413,
+  land: true,
+  impact: 0,
+  damage: 0,
+  peak: 6.259996253754964,
+  other: undefined
+}
+{
+  hz: 60,
+  air: 81,
+  pitch: 0.1973940046696935,
+  land: true,
+  impact: 0,
+  damage: 0,
+  peak: 6.260421874348174,
+  other: undefined
+}
+{
+  hz: 60,
+  air: 0,
+  pitch: 0,
+  land: false,
+  impact: 40.56626933807995,
+  damage: 0.13608592831775246,
+  peak: 0,
+  other: [ 5, -1.6844003457794732e-14, -94.78959748300623, 1.570796326794871 ]
+}
+{
+  hz: 60,
+  air: 0,
+  pitch: 0,
+  land: false,
+  impact: 0,
+  damage: 0,
+  peak: 0,
+  other: [ 5, -1.6844003457794732e-14, -94.78959748300623, 1.570796326794871 ]
+}
+Passed ramp, landing, head-on impact, deformation and adjacent lane
+Model 0 6s mph 49 gear 3 rpm 4739
+Model 1 6s mph 64 gear 3 rpm 5972
+Model 2 6s mph 48 gear 3 rpm 4611
+Model 3 6s mph 47 gear 3 rpm 4550
+Model 4 6s mph 56 gear 4 rpm 5315
+Model 5 6s mph 54 gear 3 rpm 5165
+Model 6 6s mph 53 gear 3 rpm 4991
+Model 7 6s mph 94 gear 5 rpm 6304
+Model 8 6s mph 56 gear 4 rpm 5138
+Model 9 6s mph 51 gear 3 rpm 4841
+Passed QuickJS native bridge, zero dt, gear, reverse, handbrake and wall stop
+damage 0.1361 other id 59 dents 1.000 0.000 player 134.013 traffic 130.210
+air 80 peak 6.185228 final height 4.000000 z 82.651787
+Passed native traffic collision and ramp with 80 airborne frames and 6.19 m peak height
