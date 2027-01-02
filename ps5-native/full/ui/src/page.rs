@@ -59,7 +59,7 @@ impl Tree{
                 "S"=>if b.is_empty(){m.remove_style_property(n,a)}else{m.set_style_property(n,a,b)},
                 "X"=>m.set_node_text(n,a),
                 "I"=>{let Some(p)=find(ids,a) else{continue};match find(ids,b){Some(b)=>m.insert_nodes_before(b,&[n]),None=>m.append_children(p,&[n])}}
-                "D"=>{m.remove_and_drop_node(n);for v in id.split(',').chain(a.split(',')){if let Ok(v)=v.parse::<u32>(){if let Some(n)=ids.remove(&v){back.remove(&n);}pics.remove(&v);}}}
+                "D"=>{drop(m);m=doc.mutate();m.remove_and_drop_node(n);for v in id.split(',').chain(a.split(',')){if let Ok(v)=v.parse::<u32>(){if let Some(n)=ids.remove(&v){back.remove(&n);}pics.remove(&v);}}}
                 "F"=>{drop(m);doc.set_focus_to(n);m=doc.mutate()}
                 "B"=>{drop(m);doc.clear_focus();m=doc.mutate()}
                 "P"=>{drop(m);if let (Ok(x),Ok(y))=(a.parse::<f64>(),b.parse::<f64>()){let o=doc.get_node(n).filter(|n|n.element_data().is_some()).map_or(blitz_dom::Point{x:0.,y:0.},|n|*n.scroll_offset());doc.scroll_node_by(n,o.x-x,o.y-y)}m=doc.mutate()}
@@ -95,6 +95,7 @@ fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
             DRAWING.store(false,Release)
         }
     }).unwrap();
+    let mut n=0u32;
     for ask in rx{match ask{
         Ask::Ops(s)=>t.ops(&s),
         Ask::Canvas(id,p)=>{if let Some(c)=t.pics.get(&id){*c.lock().unwrap()=Some(p);t.dirty=true}}
@@ -103,6 +104,7 @@ fn run(css:String,files:String,w:u32,h:u32,rx:Receiver<Ask>){
             t.now=now;let live=t.doc.is_animating();if live{t.clean=false}
             t.lay();
             if (t.dirty||live)&&!DRAWING.swap(true,AcqRel){t.dirty=false;let mut s=Scene::new();blitz_paint::paint_scene(&mut s,&mut t.doc,1.,w,h,0,0);let _=draw.send((s,w,h));}
+            n+=1;if n%40==0&&std::env::var_os("PAGE").is_some(){let _=std::fs::write("page.html",t.doc.root_element().outer_html());println!("page: critical {} boxes {:?}",t.doc.has_pending_critical_resources(),t.boxes(3))}
             BUSY.store(false,Release)
         }
         Ask::Box(id,r)=>{let _=r.send(t.boxes(id));}

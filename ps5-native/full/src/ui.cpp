@@ -9,7 +9,7 @@ static JSClassID canvasClass,rampClass;
 static void dropCanvas(JSRuntime*,JSValue v){if(auto p=(Canvas*)JS_GetOpaque(v,canvasClass))cv_free(p);}
 static void dropRamp(JSRuntime*,JSValue v){if(auto p=(Ramp*)JS_GetOpaque(v,rampClass))cv_ramp_free(p);}
 static const JSClassDef canvasDef{"NativeCanvas",dropCanvas},rampDef{"NativeRamp",dropRamp};
-struct Str{JSContext*c;const char*p;size_t n=0;Str(JSContext*c,JSValueConst v):c(c),p(JS_ToCStringLen(c,&n,v)){}~Str(){if(p)JS_FreeCString(c,p);}};
+struct Str{JSContext*c;size_t n=0;const char*p;Str(JSContext*c,JSValueConst v):c(c),p(JS_ToCStringLen(c,&n,v)){}~Str(){if(p)JS_FreeCString(c,p);}};
 static double num(JSContext*c,JSValueConst v){if(JS_VALUE_GET_TAG(v)==JS_TAG_INT)return JS_VALUE_GET_INT(v);double d=0;JS_ToFloat64(c,&d,v);return d;}
 static void freeBytes(JSRuntime*,void*,void*p){free(p);}
 enum{NEW,OP,STYLE,TEXT,MEASURE,IMAGE,READ,WRITE,RAMP,STOP,INK,FONT,START,OPS,SIZE,SHOW,BOX,AT,CSS,SPENT,COUNT};

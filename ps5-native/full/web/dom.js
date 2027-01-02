@@ -1,3 +1,4 @@
+import './store.js'
 import * as T from './tree.js'
 import {CanvasRenderingContext2D,source} from './canvas.js'
 const G=globalThis
@@ -5,10 +6,22 @@ const doc=T.document,win=new T.EventTarget();G.win=win
 for(const k of ['Event','EventTarget','Node','Text','Element','HTMLElement','SVGElement','DocumentFragment'])G[k]=T[k]
 for(const k of ['addEventListener','removeEventListener','dispatchEvent'])G[k]=win[k].bind(win)
 const media=()=>Object.assign(new T.EventTarget(),{matches:false,addListener(){},removeListener(){}})
-const store=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),key:i=>[...m.keys()][i],get length(){return m.size},removeItem:k=>m.delete(k),clear:()=>m.clear()}}
 const loc=new URL('https://county.local/index.html?'+(G.queryString||''))
-Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:1920,innerHeight:1080,devicePixelRatio:1,localStorage:store(),sessionStorage:store(),matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
-Object.defineProperty(G,'navigator',{configurable:true,value:{userAgent:'County Native',hardwareConcurrency:3,language:'en-GB',platform:'PS5',getGamepads:()=>G.pads||[],maxTouchPoints:0}})
+// Leaving the page starts the title again
+const leave=u=>{const q=new URL(u,loc.href);if(q.pathname!=='/index.html'&&q.pathname!=='/')return print('no page '+q.href);win.dispatchEvent(new Event('pagehide'));G.saveNow();restart(q.search.slice(1))}
+Object.assign(loc,{reload:()=>leave(loc.href),assign:leave,replace:leave})
+const href=Object.getOwnPropertyDescriptor(URL.prototype,'href');Object.defineProperty(loc,'href',{get:()=>href.get.call(loc),set:leave})
+Object.assign(G,{window:G,self:G,document:doc,location:loc,history:{replaceState(){}},screen:{width:1920,height:1080,orientation:{type:'landscape-primary'}},innerWidth:1920,innerHeight:1080,devicePixelRatio:1,matchMedia:media,isSecureContext:true,CSS:{escape:s=>String(s).replace(/[^\w\u0080-\uffff-]/g,c=>'\\'+c),supports:()=>true}})
+Object.defineProperty(G,'navigator',{configurable:true,value:{userAgent:'County Native',hardwareConcurrency:3,language:'en-GB',platform:'PS5',getGamepads:()=>pads,maxTouchPoints:0,onLine:true,vibrate(){return true},clipboard:{writeText:async()=>{},readText:async()=>''}}})
+const pads=[null,null,null,null]
+// Called with the state of a controller: number, buttons in the standard order, sticks and triggers
+G.padInput=(i,on,bits,lx,ly,rx,ry,l2,r2)=>{
+ let p=pads[i];if(!on){if(p){pads[i]=null;p.connected=false;win.dispatchEvent(Object.assign(new Event('gamepaddisconnected'),{gamepad:p}))}return}
+ const fresh=!p;if(fresh)p=pads[i]={id:'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',index:i,connected:true,mapping:'standard',timestamp:0,axes:[0,0,0,0],buttons:Array.from({length:18},()=>({pressed:false,touched:false,value:0})),vibrationActuator:{type:'dual-rumble',playEffect:async(_,o)=>{padRumble(i,o.strongMagnitude||0,o.weakMagnitude||0,o.duration||0);return 'complete'},reset:async()=>padRumble(i,0,0,0)}}
+ const a=p.axes;a[0]=lx;a[1]=ly;a[2]=rx;a[3]=ry
+ for(let k=0;k<18;k++){const b=p.buttons[k],v=k===6?l2:k===7?r2:bits>>k&1;b.value=v;b.pressed=b.touched=v>.12}
+ p.timestamp=clock();if(fresh)win.dispatchEvent(Object.assign(new Event('gamepadconnected'),{gamepad:p}))
+}
 const frames=[]
 G.requestAnimationFrame=cb=>frames.push(cb)
 G.cancelAnimationFrame=id=>{frames[id-1]=null}
@@ -128,4 +141,6 @@ doc.body.innerHTML='<div id="boot">Loading…</div><div id="hud"></div>'
 // SVG icons take fill and stroke from the style sheet. The page thread reads them from properties of its own.
 let sheet=readText('www/hud.css').replace(/@font-face\s*{[^}]*}/g,'')
 sheet=sheet.replace(/([{;]\s*)(fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray)\s*:\s*([^;}]*)/g,(m,a,k,v)=>a+k+':'+v+';--svg-'+k+':'+v)
+// The game's own canvas lies under the page here
+sheet+='html,body{background:transparent!important}'
 pageStart(sheet,innerWidth,innerHeight)
