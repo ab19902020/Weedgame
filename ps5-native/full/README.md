@@ -60,8 +60,9 @@ Three empty files in `assets` change the picture if the television or the speed 
 
 ## Known gaps
 
-* **Speed.** In town the script alone takes about 39 ms a frame on a 2.1 GHz server core at the lowest settings, without drawing. That is some 25 real frames a second there. The console's core should be faster, but by how much is unmeasured, and so is the time the graphics take. 120 real frames a second at 4K is not to be expected.
+* **Speed.** Standing in the busy town at the lowest settings, the script alone takes 50 to 60 ms for a typical frame and about 75 ms on average on a 2.1 GHz server core, without drawing. That is 13 to 20 real frames a second there. The console's core should be faster, but by how much is unmeasured, and so is the time the graphics take. 120 real frames a second at 4K is not to be expected.
 * Online play has no connection.
+* Text fields inside the framed pages and a restart after changing the graphics preset were not tested.
 * Missions have not been played through here from beginning to end.
 * `audio: traffic TypeError` in the log comes from the original game and is harmless.
 
